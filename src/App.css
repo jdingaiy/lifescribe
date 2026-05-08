@@ -1,12 +1,20 @@
 .app-shell {
   min-height: 100vh;
-  padding: 24px 24px 96px;
+  padding: 0;
   box-sizing: border-box;
 }
 
 .page {
   max-width: 960px;
   margin: 0 auto;
+}
+
+/* 主页（CollectionPage）：顶部为固定 Header 留出空间，底部为伪输入框留出 96px */
+.page-collection {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 220px 24px 96px;
+  box-sizing: border-box;
 }
 
 /* ── 动态暖色弥散背景关键帧 ── */
@@ -1207,4 +1215,251 @@ h1 {
 .print-button:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* ── 主页固定 Header ── */
+.home-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  padding: calc(env(safe-area-inset-top, 0px) + 14px) 24px 14px;
+  background: transparent;
+  transition: background 0.18s ease, backdrop-filter 0.18s ease, box-shadow 0.18s ease;
+}
+
+/* 透明蒙版底色：让下面内容稍微可见 */
+.home-header::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0.0) 100%);
+  transition: opacity 0.18s ease;
+}
+
+/* 滚动到下方时：整个 header 变毛玻璃 */
+.home-header.is-scrolled {
+  background: rgba(255, 255, 255, 0.55);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  backdrop-filter: blur(18px) saturate(180%);
+  box-shadow: 0 1px 0 rgba(0,0,0,0.04);
+}
+
+.home-header.is-scrolled::before {
+  opacity: 0;
+}
+
+.home-header > * {
+  position: relative;
+}
+
+/* 日期 / 天气一行 */
+.home-header-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: rgba(0, 0, 0, 0.55);
+  font-weight: 500;
+}
+
+.home-weather {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+}
+
+.home-weather-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+
+/* 主标题 */
+.home-title {
+  margin: 6px 0 4px;
+  font-size: 26px;
+  font-weight: 700;
+  color: #111;
+  letter-spacing: 0.5px;
+}
+
+.home-subtitle {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: rgba(0, 0, 0, 0.45);
+  line-height: 1.4;
+}
+
+/* 主题筛选行：左下拉 + 右创建 */
+.home-theme-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.home-theme-picker {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  color: #111;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.home-theme-picker svg {
+  margin-top: 1px;
+  color: rgba(0, 0, 0, 0.55);
+}
+
+.home-theme-create {
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  background: rgba(255, 255, 255, 0.6);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #111;
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+.home-theme-create:active { opacity: 0.7; }
+
+/* 主题下拉气泡 */
+.home-theme-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  min-width: 180px;
+  max-width: 240px;
+  z-index: 60;
+  padding: 6px 0;
+  background: rgba(255, 255, 255, 0.92);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0,0,0,0.12), 0 0 0 1px rgba(0,0,0,0.04);
+  animation: context-pop 0.14s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.home-theme-popover-section-title {
+  padding: 6px 14px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(0,0,0,0.4);
+  letter-spacing: 0.5px;
+}
+
+.home-theme-popover-item {
+  display: block;
+  width: 100%;
+  padding: 10px 14px;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 14px;
+  color: #111;
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-theme-popover-item:active,
+.home-theme-popover-item:hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.home-theme-popover-item.is-active {
+  font-weight: 700;
+}
+
+.home-theme-popover-item-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.home-theme-popover-item-row.is-active .home-theme-popover-item--in-row {
+  font-weight: 700;
+}
+
+.home-theme-popover-item--in-row {
+  flex: 1;
+}
+
+.home-theme-popover-delete {
+  border: none;
+  background: transparent;
+  padding: 8px 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.55;
+}
+
+.home-theme-popover-delete:hover { opacity: 1; }
+
+/* 自定义主题：空字母格子灰底白字 */
+.letter-card.is-empty-custom {
+  background-color: #d9d9d9;
+  border-color: transparent;
+}
+
+.letter-empty-label--custom {
+  color: #ffffff;
+}
+
+/* ── 主页底部：毛玻璃伪输入框 ── */
+.home-bottom-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 12px 20px calc(env(safe-area-inset-bottom, 0px) + 16px);
+  display: flex;
+  justify-content: center;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.home-input-fake {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 520px;
+  text-align: left;
+  border-radius: 20px;
+  border: 1px solid #FFF;
+  background: rgba(247, 252, 255, 0.80);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  padding: 14px 18px;
+  font-family: inherit;
+  font-size: 15px;
+  color: rgba(0, 0, 0, 0.4);
+  cursor: text;
+  display: flex;
+  align-items: center;
+  box-shadow: 0 4px 18px rgba(0,0,0,0.06);
+  transition: opacity 0.15s;
+}
+
+.home-input-fake:active {
+  opacity: 0.85;
+}
+
+.home-input-placeholder {
+  color: rgba(0, 0, 0, 0.4);
 }

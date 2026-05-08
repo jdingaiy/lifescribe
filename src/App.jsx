@@ -17,43 +17,61 @@ import iconRatio11 from './assets/1_1.svg'
 import iconRatio34 from './assets/3_4.svg'
 import iconRatio916 from './assets/9_16.svg'
 
-// example_garbage 优先（用作默认封面），其余 example 全部加载
-const garbageModules = import.meta.glob('../example/example_garbage/*.{png,jpg,jpeg,webp,gif,svg}', {
-  eager: true,
-  import: 'default',
-})
+// ── 预设主题模块加载 ──
+const folderModules = {
+  tool: import.meta.glob('../example/example_tool/*.{png,jpg,jpeg,webp,gif,svg}', { eager: true, import: 'default' }),
+  scarp: import.meta.glob('../example/example_scarp/*.{png,jpg,jpeg,webp,gif,svg}', { eager: true, import: 'default' }),
+  garbage2: import.meta.glob('../example/example_garbage2/*.{png,jpg,jpeg,webp,gif,svg}', { eager: true, import: 'default' }),
+  garbage: import.meta.glob('../example/example_garbage/*.{png,jpg,jpeg,webp,gif,svg}', { eager: true, import: 'default' }),
+  architecture: import.meta.glob('../example/example_architecture/*.{png,jpg,jpeg,webp,gif,svg}', { eager: true, import: 'default' }),
+}
 
-const allExampleModules = import.meta.glob('../example/**/*.{png,jpg,jpeg,webp,gif,svg}', {
-  eager: true,
-  import: 'default',
-})
+// ── 预设主题表 ──
+// id=random 表示混合所有预设；其余 id 对应单个文件夹
+const PRESET_THEMES = [
+  { id: 'random', name: '随机主题', folders: ['tool', 'scarp', 'garbage2', 'garbage', 'architecture'] },
+  { id: 'tool', name: '工具主题', folders: ['tool'] },
+  { id: 'scarp', name: '裂缝主题', folders: ['scarp'] },
+  { id: 'garbage2', name: '铁器主题', folders: ['garbage2'] },
+  { id: 'garbage', name: '垃圾堆主题', folders: ['garbage'] },
+  { id: 'architecture', name: '建筑主题', folders: ['architecture'] },
+]
 
-function createExampleAssets() {
-  const seeded = {}
+function shuffleArray(arr) {
+  const copy = [...arr]
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[copy[i], copy[j]] = [copy[j], copy[i]]
+  }
+  return copy
+}
 
-  // 先存 garbage（确保排在最前，作为封面）
-  Object.entries(garbageModules).forEach(([filePath, imageUrl]) => {
-    const fileName = filePath.split('/').pop() || ''
-    const letterMatch = fileName.match(/^([a-zA-Z])/)
-    if (!letterMatch) return
-    const letter = letterMatch[1].toUpperCase()
-    if (!seeded[letter]) seeded[letter] = []
-    seeded[letter].push(imageUrl)
+// 把若干文件夹聚合成 { letter: [url,...] }
+function buildThemeAssets(folders, { shuffle = false } = {}) {
+  const out = {}
+  folders.forEach((folder) => {
+    Object.entries(folderModules[folder] || {}).forEach(([filePath, imageUrl]) => {
+      const fileName = filePath.split('/').pop() || ''
+      const letterMatch = fileName.match(/^([a-zA-Z])/)
+      if (!letterMatch) return
+      const letter = letterMatch[1].toUpperCase()
+      if (!out[letter]) out[letter] = []
+      out[letter].push(imageUrl)
+    })
   })
+  if (shuffle) {
+    Object.keys(out).forEach((letter) => {
+      out[letter] = shuffleArray(out[letter])
+    })
+  }
+  return out
+}
 
-  // 再追加其余 example（去重，不重复添加已有的 URL）
-  Object.entries(allExampleModules).forEach(([filePath, imageUrl]) => {
-    // garbage 里已经处理过的跳过
-    if (filePath.includes('/example_garbage/')) return
-    const fileName = filePath.split('/').pop() || ''
-    const letterMatch = fileName.match(/^([a-zA-Z])/)
-    if (!letterMatch) return
-    const letter = letterMatch[1].toUpperCase()
-    if (!seeded[letter]) seeded[letter] = []
-    seeded[letter].push(imageUrl)
-  })
-
-  return seeded
+// 创建 26 个空字母的 assets
+function createEmptyAssets() {
+  const out = {}
+  for (let i = 0; i < 26; i++) out[String.fromCharCode(65 + i)] = []
+  return out
 }
 
 function readFileAsDataURL(file) {
@@ -82,7 +100,6 @@ async function autoCropTransparent(blob) {
 
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
-        // alpha 通道：index = (y * width + x) * 4 + 3
         if (data[(y * width + x) * 4 + 3] > 8) {
           if (x < minX) minX = x
           if (x > maxX) maxX = x
@@ -92,7 +109,6 @@ async function autoCropTransparent(blob) {
       }
     }
 
-    // 全透明或没有内容时原样返回
     if (minX > maxX || minY > maxY) return blob
 
     const cropW = maxX - minX + 1
@@ -213,14 +229,11 @@ async function generateCollageBlob(collageLines, textAlign = 'left', fixedCanvas
     throw new Error('Unable to create canvas context')
   }
 
-  // 白色背景
   ctx.fillStyle = '#ffffff'
   ctx.fillRect(0, 0, canvasWidth, canvasHeight)
   ctx.font = `${72 * scale}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`
   ctx.textBaseline = 'middle'
 
-  // 顺序渲染每一行、每个字符
-  // 注意：必须顺序执行（不能用 Promise.all），否则 x 坐标会被并发 async 函数同时修改导致错位
   for (let lineIndex = 0; lineIndex < collageLines.length; lineIndex++) {
     const line = collageLines[lineIndex]
     const lineWidth = lineMetrics[lineIndex].lineTotal
@@ -251,7 +264,6 @@ async function generateCollageBlob(collageLines, textAlign = 'left', fixedCanvas
         continue
       }
 
-      // 无素材占位格
       ctx.fillStyle = '#fff'
       ctx.fillRect(x, y, width, lineHeight)
       ctx.strokeStyle = '#bdbdbd'
@@ -280,7 +292,6 @@ async function generatePNGSequence(inputText, fixedImages, textAlign = 'left') {
     line.split('').map((char, charIndex) => ({ char, lineIndex, charIndex })),
   )
 
-  // 先计算最终帧（全部文字）的画布尺寸，所有帧统一使用该尺寸
   const finalCollageLines = buildCollageLines(inputText, fixedImages)
   const fixedCanvasSize = await computeCollageDimensions(finalCollageLines)
 
@@ -325,11 +336,193 @@ async function downloadPNGSequence(inputText, fixedImages, textAlign) {
   URL.revokeObjectURL(url)
 }
 
-function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
+// ── 日期 hook：返回「5月8日 / 星期五」 ──
+function useTodayDate() {
+  return useMemo(() => {
+    const now = new Date()
+    const month = now.getMonth() + 1
+    const day = now.getDate()
+    const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
+    return {
+      monthDay: `${month}月${day}日`,
+      weekday: weekdays[now.getDay()],
+    }
+  }, [])
+}
+
+// 把 wttr.in 返回的英文天气描述映射成中文 + emoji
+function mapWeather(text) {
+  const t = text.trim().toLowerCase()
+  const table = [
+    { keys: ['sunny', 'clear'], desc: '晴', icon: '☀️' },
+    { keys: ['partly cloudy'], desc: '多云', icon: '⛅️' },
+    { keys: ['cloudy', 'overcast'], desc: '阴', icon: '☁️' },
+    { keys: ['mist', 'fog', 'haze'], desc: '雾', icon: '🌫️' },
+    { keys: ['light rain', 'drizzle', 'patchy rain'], desc: '小雨', icon: '🌦️' },
+    { keys: ['rain', 'shower'], desc: '雨', icon: '🌧️' },
+    { keys: ['thunder'], desc: '雷雨', icon: '⛈️' },
+    { keys: ['snow', 'sleet', 'blizzard'], desc: '雪', icon: '🌨️' },
+  ]
+  for (const row of table) {
+    if (row.keys.some((k) => t.includes(k))) return row
+  }
+  return { desc: '多云', icon: '⛅️' }
+}
+
+// ── 天气 hook：调用 wttr.in；失败时使用默认 ──
+function useWeather() {
+  const [weather, setWeather] = useState({ desc: '多云', icon: '⛅️' })
+  useEffect(() => {
+    let alive = true
+    fetch('https://wttr.in/?format=%C')
+      .then((r) => (r.ok ? r.text() : Promise.reject()))
+      .then((text) => {
+        if (!alive || !text) return
+        setWeather(mapWeather(text))
+      })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [])
+  return weather
+}
+
+// ── 自定义主题持久化（仅元数据 + 资源 dataURL；为简化先存 sessionStorage） ──
+const CUSTOM_THEMES_KEY = 'custom_themes_v1'
+
+function loadCustomThemes() {
+  try {
+    const raw = sessionStorage.getItem(CUSTOM_THEMES_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.map((t) => ({ ...t, assets: t.assets || createEmptyAssets() }))
+  } catch {
+    return []
+  }
+}
+
+function saveCustomThemes(themes) {
+  try {
+    sessionStorage.setItem(CUSTOM_THEMES_KEY, JSON.stringify(themes))
+  } catch {
+    // 忽略 quota 错误
+  }
+}
+
+// ── 顶部 Header ──
+function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onDeleteTheme, isScrolled }) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const date = useTodayDate()
+  const weather = useWeather()
+  const activeTheme = themes.find((t) => t.id === activeThemeId) || themes[0]
+
+  // 点击外部关闭菜单
+  useEffect(() => {
+    if (!menuOpen) return
+    const handler = (e) => {
+      if (!e.target.closest('.home-theme-popover') && !e.target.closest('.home-theme-picker')) {
+        setMenuOpen(false)
+      }
+    }
+    document.addEventListener('click', handler)
+    return () => document.removeEventListener('click', handler)
+  }, [menuOpen])
+
+  return (
+    <header className={`home-header ${isScrolled ? 'is-scrolled' : ''}`}>
+      <div className="home-header-meta">
+        <span>{date.monthDay}</span>
+        <span>{date.weekday}</span>
+        <span className="home-weather">
+          <span className="home-weather-icon" aria-hidden="true">{weather.icon}</span>
+          {weather.desc}
+        </span>
+      </div>
+      <h1 className="home-title">我是生活印诗机</h1>
+      <p className="home-subtitle">把日常字母印进诗里</p>
+
+      <div className="home-theme-row">
+        <button
+          type="button"
+          className="home-theme-picker"
+          onClick={(e) => { e.stopPropagation(); setMenuOpen((v) => !v) }}
+        >
+          <span>{activeTheme?.name || '随机主题'}</span>
+          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M2 4.5l4 4 4-4" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+
+        <button type="button" className="home-theme-create" onClick={onCreateTheme}>
+          + 创建我的主题
+        </button>
+
+        {menuOpen ? (
+          <div className="home-theme-popover" onClick={(e) => e.stopPropagation()}>
+            <div className="home-theme-popover-section-title">预设主题</div>
+            {themes.filter((t) => t.kind === 'preset').map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={`home-theme-popover-item ${t.id === activeThemeId ? 'is-active' : ''}`}
+                onClick={() => { onPickTheme(t.id); setMenuOpen(false) }}
+              >
+                {t.name}
+              </button>
+            ))}
+            {themes.some((t) => t.kind === 'custom') ? (
+              <>
+                <div className="home-theme-popover-section-title">我的主题</div>
+                {themes.filter((t) => t.kind === 'custom').map((t) => (
+                  <div key={t.id} className={`home-theme-popover-item-row ${t.id === activeThemeId ? 'is-active' : ''}`}>
+                    <button
+                      type="button"
+                      className="home-theme-popover-item home-theme-popover-item--in-row"
+                      onClick={() => { onPickTheme(t.id); setMenuOpen(false) }}
+                    >
+                      {t.name}
+                    </button>
+                    <button
+                      type="button"
+                      className="home-theme-popover-delete"
+                      aria-label="删除主题"
+                      onClick={() => onDeleteTheme(t.id)}
+                    >
+                      <img src={iconClose} width={12} height={12} alt="" aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+              </>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </header>
+  )
+}
+
+function CollectionPage({
+  themes,
+  activeThemeId,
+  setActiveThemeId,
+  assetsByLetter,
+  setAssetsByLetter,
+  onCreateTheme,
+  onDeleteTheme,
+}) {
   const letters = useMemo(
     () => Array.from({ length: 26 }, (_, index) => String.fromCharCode(65 + index)),
     [],
   )
+  const activeTheme = themes.find((t) => t.id === activeThemeId) || themes[0]
+  const isCustom = activeTheme?.kind === 'custom'
+  const isRandomPreset = activeTheme?.id === 'random'
+  const isSinglePreset = activeTheme?.kind === 'preset' && activeTheme?.id !== 'random'
+  // 单预设主题不允许展开列表；只有 random 与 custom 可展开
+  const allowExpand = isCustom || isRandomPreset
+  // 仅自定义主题可上传/编辑
+  const editable = isCustom
+
   const [activeLetter, setActiveLetter] = useState('')
   const [activeRowLastLetter, setActiveRowLastLetter] = useState('')
   const [closingLetter, setClosingLetter] = useState('')
@@ -337,24 +530,15 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [sheetClosing, setSheetClosing] = useState(false)
 
-  // 长按上下文菜单：{ letter, index }
   const [contextAsset, setContextAsset] = useState(null)
-  // 删除确认：{ letter, index }
   const [deleteConfirm, setDeleteConfirm] = useState(null)
-  // 图片处理流程状态：
-  //   null
-  //   { status:'preview',  letter, dataUrl, queue }
-  //   { status:'cropping', letter, dataUrl, queue }
-  //   { status:'loading',  letter, dataUrl, queue }
-  //   { status:'done',     letter, processedUrl, queue }
-  //   { status:'error',    letter, dataUrl, queue }
   const [bgRemoval, setBgRemoval] = useState(null)
-  // bg removal 计时
   const [elapsed, setElapsed] = useState(0)
-  // react-image-crop 裁剪选区
   const [cropState, setCropState] = useState(null)
   const [completedCrop, setCompletedCrop] = useState(null)
   const [flySave, setFlySave] = useState(null)
+  const [isScrolled, setIsScrolled] = useState(false)
+
   const cropImgRef = useRef(null)
   const imageProcImgRef = useRef(null)
   const bgRemovalJobRef = useRef(0)
@@ -363,11 +547,17 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
   const uploadInputRef = useRef(null)
   const cameraInputRef = useRef(null)
   const cardRefs = useRef({})
-  // 记录本次上传/处理图片归属哪个字母（不影响面板展开）
   const uploadLetterRef = useRef('')
-  // 用于判断「素材是否从有到无」的辅助 ref
   const prevActiveLetterRef = useRef('')
   const prevAssetCountRef = useRef(0)
+
+  // 切换主题时收起任何展开面板与状态
+  useEffect(() => {
+    setActiveLetter('')
+    setActiveRowLastLetter('')
+    setClosingLetter('')
+    setClosingRowLastLetter('')
+  }, [activeThemeId])
 
   useEffect(() => () => {
     bgRemovalWorkerRef.current?.terminate()
@@ -381,7 +571,14 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
     return () => { document.body.style.overflow = '' }
   }, [pickerOpen, contextAsset, deleteConfirm, bgRemoval, flySave])
 
-  // bg removal 计时（只在 loading 时跑）
+  // 滚动驱动 Header 毛玻璃
+  useEffect(() => {
+    const onScroll = () => setIsScrolled(window.scrollY > 4)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
   useEffect(() => {
     if (bgRemoval?.status !== 'loading') { setElapsed(0); return }
     setElapsed(0)
@@ -390,12 +587,11 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
   }, [bgRemoval?.status])
 
   const openSheet = (letter) => {
+    if (!editable) return
     if (letter) uploadLetterRef.current = letter
     setSheetClosing(false)
     setPickerOpen(true)
   }
-  // 选相册 / 拍照：必须在用户手势同步上下文里调用 input.click()，
-  // iOS Safari 不允许在 setTimeout / animationend 回调里触发 file input
   const handlePickLibrary = () => {
     setPickerOpen(false)
     setSheetClosing(false)
@@ -411,8 +607,8 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
     if (sheetClosing) { setPickerOpen(false); setSheetClosing(false) }
   }
 
-  // ── 点击弹出上下文卡片，记录点击坐标用于定位 ──
   const showContextMenu = (letter, index, e) => {
+    if (!editable) return
     e.stopPropagation()
     const x = e.clientX
     const y = e.clientY
@@ -426,7 +622,6 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
     setContextAsset({ letter, index, left, top })
   }
 
-  // ── 把 data URL 转成 Blob（不依赖 fetch，兼容 iOS Safari）──
   const dataUrlToBlob = (dataUrl) => {
     const [header, b64] = dataUrl.split(',')
     const mime = header.match(/:(.*?);/)[1]
@@ -436,7 +631,6 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
     return new Blob([u8], { type: mime })
   }
 
-  // ── 队列推进：显示下一张的预览卡片，或全部完成则关闭 ──
   const processNext = useCallback((queue, letter) => {
     if (!queue.length) { setBgRemoval(null); return }
     const [dataUrl, ...rest] = queue
@@ -445,7 +639,6 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
     setCompletedCrop(null)
   }, [])
 
-  // ── 上传：读完文件后先进预览 ──
   const handleUpload = async (event) => {
     const files = Array.from(event.target.files || [])
     const letter = uploadLetterRef.current || activeLetter
@@ -457,8 +650,6 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
     processNext(dataUrls, letter)
   }
 
-  // ── 保存动效：图片飞入对应字母格。
-  // 先把新素材设为 cover，避免动画结束后字母卡片从旧 cover 闪到新 cover。
   const startSaveFlyAnimation = useCallback((src, letter, queue) => {
     const sourceRect = imageProcImgRef.current?.getBoundingClientRect()
     const targetRect = cardRefs.current[letter]?.getBoundingClientRect()
@@ -478,17 +669,10 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
 
     setAssetsByLetter((prev) => ({
       ...prev,
-      // 新增素材放到最前面，作为该字母集合 cover
       [letter]: [src, ...(prev[letter] || [])],
     }))
 
-    setFlySave({
-      src,
-      letter,
-      queue,
-      start,
-      target,
-    })
+    setFlySave({ src, letter, queue, start, target })
   }, [setAssetsByLetter])
 
   const handleSaveFlyEnd = () => {
@@ -498,20 +682,17 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
     processNext(queue, letter)
   }
 
-  // ── 预览：直接保存原图，继续下一张 ──
   const handleSaveAsIs = () => {
     if (!bgRemoval || bgRemoval.status !== 'preview') return
     const { letter, dataUrl, queue } = bgRemoval
     startSaveFlyAnimation(dataUrl, letter, queue)
   }
 
-  // ── 预览：丢弃这张，继续下一张 ──
   const handleSkipImage = () => {
     if (!bgRemoval || bgRemoval.status !== 'preview') return
     processNext(bgRemoval.queue, bgRemoval.letter)
   }
 
-  // ── 预览 / 去背景结果 → 裁剪模式 ──
   const handleStartCrop = () => {
     if (!bgRemoval || (bgRemoval.status !== 'preview' && bgRemoval.status !== 'done')) return
     setCropState(null)
@@ -529,7 +710,6 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
     setBgRemoval({ ...bgRemoval, status: 'cropping', cropSource: 'preview' })
   }
 
-  // ── 关闭整个上传图片流程 ──
   const handleCloseImageFlow = () => {
     bgRemovalJobRef.current += 1
     bgRemovalWorkerRef.current?.terminate()
@@ -547,7 +727,6 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
     })
   }
 
-  // ── 去背景：取消，回到上一步预览 ──
   const handleCancelRemoveBg = () => {
     if (!bgRemoval || bgRemoval.status !== 'loading') return
     bgRemovalJobRef.current += 1
@@ -558,7 +737,6 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
     })
   }
 
-  // ── 裁剪：取消，回到进入裁剪前的状态 ──
   const handleCancelCrop = () => {
     if (!bgRemoval || bgRemoval.status !== 'cropping') return
     if (bgRemoval.cropSource === 'done') {
@@ -570,12 +748,10 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
     setCompletedCrop(null)
   }
 
-  // ── 裁剪：确认，用 canvas 提取裁剪区域，回到预览 ──
   const handleConfirmCrop = () => {
     if (!bgRemoval || bgRemoval.status !== 'cropping') return
     const img = cropImgRef.current
     if (!img || !completedCrop?.width || !completedCrop?.height) {
-      // 没有选区，回到进入裁剪前的状态
       handleCancelCrop()
       return
     }
@@ -602,7 +778,6 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
     setCompletedCrop(null)
   }
 
-  // ── 预览 → 去除背景（异步） ──
   const handleRemoveBg = async () => {
     if (!bgRemoval || bgRemoval.status !== 'preview') return
     const { letter, dataUrl, queue } = bgRemoval
@@ -647,34 +822,29 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
     }
   }
 
-  // ── 去背景结果：保存，继续下一张 ──
   const handleBgSave = () => {
     if (!bgRemoval || bgRemoval.status !== 'done') return
     const { letter, processedUrl, queue } = bgRemoval
     startSaveFlyAnimation(processedUrl, letter, queue)
   }
 
-  // ── 去背景结果：丢弃，继续下一张 ──
   const handleBgDiscard = () => {
     if (!bgRemoval || bgRemoval.status !== 'done') return
     if (bgRemoval.processedUrl?.startsWith('blob:')) URL.revokeObjectURL(bgRemoval.processedUrl)
     processNext(bgRemoval.queue, bgRemoval.letter)
   }
 
-  // ── 去背景失败：保存原图，继续下一张 ──
   const handleBgSkip = () => {
     if (!bgRemoval || bgRemoval.status !== 'error') return
     const { letter, dataUrl, queue } = bgRemoval
     startSaveFlyAnimation(dataUrl, letter, queue)
   }
 
-  // ── 去背景失败：丢弃，继续下一张 ──
   const handleBgSkipDiscard = () => {
     if (!bgRemoval || bgRemoval.status !== 'error') return
     processNext(bgRemoval.queue, bgRemoval.letter)
   }
 
-  // ── 素材操作 ──
   const handleSetAsCover = ({ letter, index }) => {
     setAssetsByLetter((prev) => {
       const assets = [...(prev[letter] || [])]
@@ -694,13 +864,10 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
     setContextAsset(null)
   }
 
-  // 当前展开字母的素材从「有」变「无」时，自动收起并取消选中
-  // 注意：activeLetter 切换到原本就没有素材的字母时不应触发收起
   useEffect(() => {
     const letter = activeLetter
     const count = letter ? (assetsByLetter[letter]?.length || 0) : 0
 
-    // activeLetter 没变：同一字母素材从 >0 降为 0 → 收起
     if (
       letter &&
       prevActiveLetterRef.current === letter &&
@@ -717,7 +884,6 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
     prevAssetCountRef.current = count
   }, [assetsByLetter, activeLetter, activeRowLastLetter])
 
-  // 在 activeLetter 变化后重新计算该字母所在行的最后一个字母
   useEffect(() => {
     if (!activeLetter) { setActiveRowLastLetter(''); return }
     const cardEl = cardRefs.current[activeLetter]
@@ -732,13 +898,15 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
     setActiveRowLastLetter(lastInRow)
   }, [activeLetter, letters])
 
-  // 空字母点击：只记录目标字母，不展开面板
+  // 空字母点击：自定义主题 → 打开上传；其它 → 不响应
   const handleEmptyLetterClick = (letter) => {
+    if (!editable) return
     uploadLetterRef.current = letter
     openSheet()
   }
 
   const handleLetterToggle = (letter) => {
+    if (!allowExpand) return // 单预设主题不可展开
     if (activeLetter === letter) {
       setClosingLetter(letter)
       setClosingRowLastLetter(activeRowLastLetter)
@@ -753,41 +921,69 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
 
   return (
     <main className="page page-collection">
-      <section className="letter-grid" aria-label="A to Z letter grid">
+      <HomeHeader
+        themes={themes}
+        activeThemeId={activeThemeId}
+        onPickTheme={setActiveThemeId}
+        onCreateTheme={onCreateTheme}
+        onDeleteTheme={onDeleteTheme}
+        isScrolled={isScrolled}
+      />
+
+      <section className="letter-grid" aria-label="A 到 Z 字母网格">
         {letters.map((letter) => {
           const hasAssets = (assetsByLetter[letter]?.length || 0) > 0
           const isSelected = activeLetter === letter
+          const showEmptyCustomStyle = isCustom && !hasAssets
+          // 单预设主题：cover 即唯一图，点击不展开；自定义主题空字母 → 灰底白字
+          const onCardClick = () => {
+            if (hasAssets) {
+              if (allowExpand) handleLetterToggle(letter)
+              // 单预设主题：不展开
+            } else {
+              if (editable) handleEmptyLetterClick(letter)
+            }
+          }
 
           return (
             <Fragment key={letter}>
               <article
                 ref={(el) => { cardRefs.current[letter] = el }}
-                className={`letter-card ${isSelected ? 'is-selected' : ''}`}
-                onClick={() => hasAssets ? handleLetterToggle(letter) : handleEmptyLetterClick(letter)}
+                className={`letter-card ${isSelected ? 'is-selected' : ''} ${showEmptyCustomStyle ? 'is-empty-custom' : ''}`}
+                onClick={onCardClick}
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault()
-                    hasAssets ? handleLetterToggle(letter) : handleEmptyLetterClick(letter)
+                    onCardClick()
                   }
                 }}
               >
                 <div className="letter-preview">
                   {hasAssets
                     ? <img className="letter-image" src={assetsByLetter[letter][0]} alt={`${letter}`} />
-                    : <span className="letter-empty-label" aria-hidden="true">{letter}</span>
+                    : (
+                      <span
+                        className={`letter-empty-label ${showEmptyCustomStyle ? 'letter-empty-label--custom' : ''}`}
+                        aria-hidden="true"
+                      >
+                        {letter}
+                      </span>
+                    )
                   }
                 </div>
               </article>
 
-              {/* 展开面板 */}
-              {activeLetter && activeRowLastLetter === letter ? (
-                <section className="letter-expand-panel" aria-label="assets">
+              {/* 展开面板：仅 random / custom 主题 */}
+              {allowExpand && activeLetter && activeRowLastLetter === letter ? (
+                <section className="letter-expand-panel" aria-label="素材列表">
                   <div className="assets-gallery">
-                    <button type="button" className="asset-add-button" onClick={() => openSheet(activeLetter)} aria-label="Add">
-                      <img src={iconPlus} width={18} height={18} alt="" aria-hidden="true" />
-                    </button>
+                    {editable ? (
+                      <button type="button" className="asset-add-button" onClick={() => openSheet(activeLetter)} aria-label="添加素材">
+                        <img src={iconPlus} width={18} height={18} alt="" aria-hidden="true" />
+                      </button>
+                    ) : null}
                     {(assetsByLetter[activeLetter] || []).map((asset, index) => (
                       <div
                         key={`${activeLetter}-asset-${index}`}
@@ -801,17 +997,18 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
                 </section>
               ) : null}
 
-              {/* 关闭动画面板 */}
-              {closingLetter && closingRowLastLetter === letter ? (
+              {allowExpand && closingLetter && closingRowLastLetter === letter ? (
                 <section
                   className="letter-expand-panel is-closing"
                   aria-hidden="true"
                   onAnimationEnd={() => { setClosingLetter(''); setClosingRowLastLetter('') }}
                 >
                   <div className="assets-gallery">
-                    <button type="button" className="asset-add-button" tabIndex={-1}>
-                      <img src={iconPlus} width={18} height={18} alt="" aria-hidden="true" />
-                    </button>
+                    {editable ? (
+                      <button type="button" className="asset-add-button" tabIndex={-1}>
+                        <img src={iconPlus} width={18} height={18} alt="" aria-hidden="true" />
+                      </button>
+                    ) : null}
                     {(assetsByLetter[closingLetter] || []).map((asset, index) => (
                       <div key={`closing-${closingLetter}-${index}`} className="asset-item">
                         <img src={asset} alt="" />
@@ -828,7 +1025,6 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
       <input ref={uploadInputRef} type="file" accept="image/*" multiple onChange={handleUpload} className="hidden-input" />
       <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" onChange={handleUpload} className="hidden-input" />
 
-      {/* ── Bottom Sheet ── */}
       {pickerOpen ? (
         <div
           className={`sheet-overlay ${sheetClosing ? 'is-closing' : ''}`}
@@ -843,25 +1039,23 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
           >
             <div className="sheet-group">
               <button type="button" className="sheet-item" onClick={handlePickLibrary}>
-                Choose from Library
+                从相册选择
               </button>
               <div className="sheet-divider" />
               <button type="button" className="sheet-item" onClick={handlePickCamera}>
-                Take Photo
+                拍照
               </button>
             </div>
             <div className="sheet-gap" />
             <div className="sheet-group">
-              <button type="button" className="sheet-item" onClick={closeSheet}>Cancel</button>
+              <button type="button" className="sheet-item" onClick={closeSheet}>取消</button>
             </div>
           </div>
         </div>
       ) : null}
 
-      {/* ── 长按上下文菜单：无蒙层，跟随触摸点悬浮 ── */}
       {contextAsset ? (
         <>
-          {/* 透明点击捕获层，点击任意位置关闭 */}
           <div className="context-backdrop" onClick={() => setContextAsset(null)} />
           <div
             className="context-card"
@@ -873,7 +1067,7 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
               className="context-item"
               onClick={() => handleSetAsCover(contextAsset)}
             >
-              Set as Cover
+              设为封面
             </button>
             <div className="context-divider" />
             <button
@@ -881,33 +1075,30 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
               className="context-item context-item-danger"
               onClick={() => { setDeleteConfirm(contextAsset); setContextAsset(null) }}
             >
-              Delete
+              删除
             </button>
           </div>
         </>
       ) : null}
 
-      {/* ── 删除确认 ── */}
       {deleteConfirm ? (
         <div className="modal-overlay" onClick={() => setDeleteConfirm(null)}>
           <div className="confirm-card" onClick={(e) => e.stopPropagation()}>
-            <p className="confirm-title">Delete this photo?</p>
+            <p className="confirm-title">删除这张图片？</p>
             <div className="confirm-actions">
               <button type="button" className="confirm-btn confirm-btn-cancel" onClick={() => setDeleteConfirm(null)}>
-                Cancel
+                取消
               </button>
               <button type="button" className="confirm-btn confirm-btn-delete" onClick={() => handleDeleteAsset(deleteConfirm)}>
-                Delete
+                删除
               </button>
             </div>
           </div>
         </div>
       ) : null}
 
-      {/* ── 图片处理流程：预览 / 裁剪 / 结果 / 错误 ── */}
       {bgRemoval ? (
         <div className={`bg-removal-overlay ${flySave ? 'is-saving' : ''}`}>
-          {/* 所有状态共用同一张卡片，按参考图切换 input / loading / result / crop */}
           <div className={`bg-removal-card bg-removal-card--${bgRemoval.status}`}>
             <div className="imgproc-tool-row">
               {bgRemoval.status !== 'cropping' && bgRemoval.status !== 'loading' ? (
@@ -954,7 +1145,7 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
                     <img
                       ref={(el) => { cropImgRef.current = el; imageProcImgRef.current = el }}
                       src={bgRemoval.dataUrl}
-                      alt="Crop"
+                      alt="裁剪"
                       className="imgproc-img"
                     />
                   </ReactCrop>
@@ -963,14 +1154,14 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
                     ref={imageProcImgRef}
                     className="imgproc-img imgproc-img--transparent-bg"
                     src={bgRemoval.processedUrl}
-                    alt="Result"
+                    alt="结果"
                   />
                 ) : (
                   <img
                     ref={imageProcImgRef}
                     className="imgproc-img"
                     src={bgRemoval.dataUrl}
-                    alt="Preview"
+                    alt="预览"
                   />
                 )}
 
@@ -1046,7 +1237,6 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
   )
 }
 
-// 比例配置：key → { label, widthRatio, heightRatio, icon, downloadW, downloadH }
 const RATIO_OPTIONS = [
   { key: '1/1',  icon: iconRatio11,  w: 1,  h: 1,  downloadW: 1500, downloadH: 1500 },
   { key: '3/4',  icon: iconRatio34,  w: 3,  h: 4,  downloadW: 1500, downloadH: 2000 },
@@ -1059,35 +1249,30 @@ function PrintPage({ assetsByLetter, onInputChange }) {
   const [canvasRatio, setCanvasRatio] = useState('1/1')
   const [fixedImages, setFixedImages] = useState({})
   const [scale, setScale] = useState(1)
-  // 卡片精确宽度：由 JS 根据 wrap 可用尺寸 + 比例计算，null 时 CSS 兜底
   const [cardWidth, setCardWidth] = useState(null)
   const navigate = useNavigate()
-  const wrapRef = useRef(null)    // print-preview-wrap
-  const previewRef = useRef(null) // print-preview-card（内容 scale 用）
+  const wrapRef = useRef(null)
+  const previewRef = useRef(null)
   const contentRef = useRef(null)
 
   const currentRatio = RATIO_OPTIONS.find((r) => r.key === canvasRatio) || RATIO_OPTIONS[0]
 
-  // Print 页挂载时把 body 背景换成暖色（防止键盘弹起时露出灰色），卸载时还原
   useEffect(() => {
     const prev = document.body.style.backgroundColor
     document.body.style.backgroundColor = '#fdf6ee'
     return () => { document.body.style.backgroundColor = prev }
   }, [])
 
-  // 根据 wrap 容器的实际尺寸 + 当前比例，计算卡片宽度
-  // 这样键盘弹起 → wrap 高度变化 → 卡片宽度跟随等比缩小
   useEffect(() => {
     const wrap = wrapRef.current
     if (!wrap) return
 
-    const pad = 32 // wrap padding 16px × 2
+    const pad = 32
     const { w: rw, h: rh } = currentRatio
 
     const calc = () => {
       const availW = wrap.clientWidth - pad
       const availH = wrap.clientHeight - pad
-      // 先按宽度撑满，若高度超出则反过来按高度算宽度
       let w = availW
       if (w * rh / rw > availH) {
         w = availH * rw / rh
@@ -1097,7 +1282,6 @@ function PrintPage({ assetsByLetter, onInputChange }) {
 
     calc()
 
-    // wrap 尺寸变化（含键盘弹起导致的高度变化）时重算
     const observer = new ResizeObserver(calc)
     observer.observe(wrap)
 
@@ -1142,10 +1326,6 @@ function PrintPage({ assetsByLetter, onInputChange }) {
     [inputText, fixedImages],
   )
 
-  // 内容溢出时等比缩小
-  // 同时监听卡片（previewRef）和内容（contentRef）：
-  //   - 卡片缩小（键盘弹起）→ 重算 scale
-  //   - 内容扩展（图片加载完）→ 重算 scale
   useEffect(() => {
     const container = previewRef.current
     const content = contentRef.current
@@ -1154,7 +1334,6 @@ function PrintPage({ assetsByLetter, onInputChange }) {
     const recalc = () => {
       const cW = container.clientWidth
       const cH = container.clientHeight
-      // transform 不影响 scrollWidth/offsetWidth，可直接读取真实展开尺寸
       const contentW = content.scrollWidth
       const contentH = content.scrollHeight
       const scaleX = contentW > cW ? cW / contentW : 1
@@ -1165,8 +1344,8 @@ function PrintPage({ assetsByLetter, onInputChange }) {
     recalc()
 
     const observer = new ResizeObserver(recalc)
-    observer.observe(content)   // 内容尺寸变化（图片加载）
-    observer.observe(container) // 卡片尺寸变化（键盘弹起 / 比例切换）
+    observer.observe(content)
+    observer.observe(container)
 
     return () => observer.disconnect()
   }, [collageLines, textAlign, canvasRatio])
@@ -1178,19 +1357,16 @@ function PrintPage({ assetsByLetter, onInputChange }) {
 
     const { downloadW: CANVAS_W, downloadH: CANVAS_H } = currentRatio
 
-    // Step 1：以自然尺寸渲染内容（含 padding，内容已按 textAlign 排版）
     const naturalBlob = await generateCollageBlob(collageLines, textAlign)
     const naturalUrl = URL.createObjectURL(naturalBlob)
 
     try {
       const naturalImg = await loadImage(naturalUrl)
 
-      // Step 2：计算缩放比例，使内容完整放入目标画布
       const fitScale = Math.min(CANVAS_W / naturalImg.width, CANVAS_H / naturalImg.height)
       const scaledW = Math.round(naturalImg.width * fitScale)
       const scaledH = Math.round(naturalImg.height * fitScale)
 
-      // Step 3：合成目标比例白色画布，按对齐方式定位内容
       const canvas = document.createElement('canvas')
       canvas.width = CANVAS_W
       canvas.height = CANVAS_H
@@ -1199,13 +1375,11 @@ function PrintPage({ assetsByLetter, onInputChange }) {
       ctx.fillStyle = '#ffffff'
       ctx.fillRect(0, 0, CANVAS_W, CANVAS_H)
 
-      // 水平方向：左对齐贴左，右对齐贴右，居中居中
       let drawX
       if (textAlign === 'left') drawX = 0
       else if (textAlign === 'right') drawX = CANVAS_W - scaledW
       else drawX = Math.round((CANVAS_W - scaledW) / 2)
 
-      // 竖直方向：始终居中
       const drawY = Math.round((CANVAS_H - scaledH) / 2)
 
       ctx.drawImage(naturalImg, drawX, drawY, scaledW, scaledH)
@@ -1231,13 +1405,11 @@ function PrintPage({ assetsByLetter, onInputChange }) {
 
   return (
     <main className="page-print">
-      {/* 顶部工具栏 */}
       <header className="print-toolbar">
         <button type="button" className="back-home-button" onClick={() => navigate('/')} aria-label="返回首页">
           <img src={iconArrowLeft} width={20} height={20} alt="" aria-hidden="true" />
         </button>
 
-        {/* 画布比例切换 */}
         <div className="align-controls" role="group" aria-label="画布比例">
           <span
             className="align-indicator"
@@ -1259,7 +1431,6 @@ function PrintPage({ assetsByLetter, onInputChange }) {
           ))}
         </div>
 
-        {/* 文字对齐切换 */}
         <div className="align-controls" role="group" aria-label="拼贴对齐方式">
           <span
             className="align-indicator"
@@ -1298,13 +1469,12 @@ function PrintPage({ assetsByLetter, onInputChange }) {
           className="download-button"
           onClick={handleDownload}
           disabled={!hasInput}
-          aria-label="Save"
+          aria-label="保存"
         >
-          Save
+          保存
         </button>
       </header>
 
-      {/* 预览区：正方形白色卡片，内容溢出时等比缩小 */}
       <section className="print-preview-wrap" ref={wrapRef} aria-label="拼贴结果区域">
         <div
           className="print-preview-card"
@@ -1360,14 +1530,13 @@ function PrintPage({ assetsByLetter, onInputChange }) {
         </div>
       </section>
 
-      {/* 底部输入框 */}
       <div className="print-input-bar">
         <div className="print-input-wrap">
           <textarea
             className="print-input-textarea"
             value={inputText}
             onChange={handleTextInput}
-            placeholder="Type letters (A–Z), supports multiple lines"
+            placeholder="输入字母（A-Z），支持多行"
             rows={2}
           />
         </div>
@@ -1376,28 +1545,81 @@ function PrintPage({ assetsByLetter, onInputChange }) {
   )
 }
 
-function FooterPrintButton() {
+// 主页底部的伪输入框：点击直接跳转到 /print
+function HomeBottomInput() {
   const navigate = useNavigate()
   const location = useLocation()
-  const isPrintPage = location.pathname === '/print'
-
-  if (isPrintPage) return null
+  if (location.pathname !== '/') return null
 
   return (
-    <footer className="app-footer">
+    <footer className="home-bottom-bar">
       <button
         type="button"
-        className="print-button"
+        className="home-input-fake"
         onClick={() => navigate('/print')}
+        aria-label="去打印"
       >
-        GO PRINT!
+        <span className="home-input-placeholder">输入印刷你的生活</span>
       </button>
     </footer>
   )
 }
 
 function App() {
-  const [assetsByLetter, setAssetsByLetter] = useState(() => createExampleAssets())
+  // 预设主题数据：模块加载后只构建一次；random 主题做 shuffle，cover 也随机
+  const presetThemesData = useMemo(() => {
+    const data = {}
+    PRESET_THEMES.forEach((t) => {
+      data[t.id] = buildThemeAssets(t.folders, { shuffle: t.id === 'random' })
+    })
+    return data
+  }, [])
+
+  const [customThemes, setCustomThemes] = useState(() => loadCustomThemes())
+  const [activeThemeId, setActiveThemeId] = useState('random')
+
+  // 持久化自定义主题（dataURL 较大，只能存 sessionStorage 简单兜底）
+  useEffect(() => { saveCustomThemes(customThemes) }, [customThemes])
+
+  // 合并主题列表（含 kind 字段）
+  const themes = useMemo(() => [
+    ...PRESET_THEMES.map((t) => ({ id: t.id, name: t.name, kind: 'preset' })),
+    ...customThemes.map((t) => ({ id: t.id, name: t.name, kind: 'custom' })),
+  ], [customThemes])
+
+  // 当前主题的 assets
+  const activeTheme = themes.find((t) => t.id === activeThemeId) || themes[0]
+  const assetsByLetter = useMemo(() => {
+    if (!activeTheme) return createEmptyAssets()
+    if (activeTheme.kind === 'preset') return presetThemesData[activeTheme.id] || createEmptyAssets()
+    const ct = customThemes.find((t) => t.id === activeTheme.id)
+    return ct?.assets || createEmptyAssets()
+  }, [activeTheme, presetThemesData, customThemes])
+
+  // 仅自定义主题可写
+  const setAssetsByLetter = useCallback((updater) => {
+    if (!activeTheme || activeTheme.kind !== 'custom') return
+    setCustomThemes((prev) => prev.map((t) => {
+      if (t.id !== activeTheme.id) return t
+      const next = typeof updater === 'function' ? updater(t.assets) : updater
+      return { ...t, assets: next }
+    }))
+  }, [activeTheme])
+
+  const handleCreateTheme = useCallback(() => {
+    const name = window.prompt('请输入主题名称', '我的主题')
+    if (!name || !name.trim()) return
+    const id = `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+    const newTheme = { id, name: name.trim(), assets: createEmptyAssets() }
+    setCustomThemes((prev) => [...prev, newTheme])
+    setActiveThemeId(id)
+  }, [])
+
+  const handleDeleteTheme = useCallback((id) => {
+    if (!window.confirm('确定要删除这个自定义主题吗？该主题下的所有素材都将丢失。')) return
+    setCustomThemes((prev) => prev.filter((t) => t.id !== id))
+    setActiveThemeId((cur) => (cur === id ? 'random' : cur))
+  }, [])
 
   return (
     <div className="app-shell">
@@ -1405,20 +1627,24 @@ function App() {
         <Route
           path="/"
           element={
-            <CollectionPage assetsByLetter={assetsByLetter} setAssetsByLetter={setAssetsByLetter} />
+            <CollectionPage
+              themes={themes}
+              activeThemeId={activeThemeId}
+              setActiveThemeId={setActiveThemeId}
+              assetsByLetter={assetsByLetter}
+              setAssetsByLetter={setAssetsByLetter}
+              onCreateTheme={handleCreateTheme}
+              onDeleteTheme={handleDeleteTheme}
+            />
           }
         />
         <Route
           path="/print"
-          element={
-            <PrintPage
-              assetsByLetter={assetsByLetter}
-            />
-          }
+          element={<PrintPage assetsByLetter={assetsByLetter} />}
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      <FooterPrintButton />
+      <HomeBottomInput />
     </div>
   )
 }
