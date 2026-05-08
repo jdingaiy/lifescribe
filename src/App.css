@@ -9,11 +9,11 @@
   margin: 0 auto;
 }
 
-/* 主页（CollectionPage）：顶部为固定 Header 留出空间，底部为伪输入框留出 96px */
+/* 主页（CollectionPage）：顶部为固定 Header 留出空间（高度由 JS 写入 CSS var），加 24px 间距；底部为伪输入框留出 96px */
 .page-collection {
   max-width: 960px;
   margin: 0 auto;
-  padding: 220px 24px 96px;
+  padding: calc(var(--home-header-h, 200px) + 24px) 24px 96px;
   box-sizing: border-box;
 }
 
@@ -447,6 +447,40 @@ h1 {
   text-align: center;
 }
 
+.confirm-desc {
+  margin: -10px 0 18px;
+  font-size: 13px;
+  color: rgba(0, 0, 0, 0.5);
+  text-align: center;
+  line-height: 1.5;
+}
+
+/* 主题名称输入弹窗 */
+.theme-name-card {
+  max-width: 320px;
+}
+
+.theme-name-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: -8px 0 18px;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 15px;
+  color: #111;
+  background: #f5f5f7;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  outline: none;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.theme-name-input:focus {
+  border-color: #111;
+  background: #fff;
+}
+
 .confirm-actions {
   display: flex;
   gap: 10px;
@@ -476,6 +510,11 @@ h1 {
 .confirm-btn-save {
   background: #111;
   color: #fff;
+}
+
+.confirm-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 /* ── 背景去除专用蒙层：轻薄半透明，卡片 blur 才能透出页面内容 ── */
@@ -1239,12 +1278,12 @@ h1 {
   transition: opacity 0.18s ease;
 }
 
-/* 滚动到下方时：整个 header 变毛玻璃 */
+/* 滚动到下方时：整个 header 变毛玻璃（无描边/阴影） */
 .home-header.is-scrolled {
   background: rgba(255, 255, 255, 0.55);
   -webkit-backdrop-filter: blur(18px) saturate(180%);
   backdrop-filter: blur(18px) saturate(180%);
-  box-shadow: 0 1px 0 rgba(0,0,0,0.04);
+  box-shadow: none;
 }
 
 .home-header.is-scrolled::before {
@@ -1277,9 +1316,9 @@ h1 {
   line-height: 1;
 }
 
-/* 主标题 */
+/* 主标题：日期→标题间隙 与 副标题→主题筛选间隙 保持一致（12px） */
 .home-title {
-  margin: 6px 0 4px;
+  margin: 12px 0 4px;
   font-size: 26px;
   font-weight: 700;
   color: #111;
@@ -1287,7 +1326,7 @@ h1 {
 }
 
 .home-subtitle {
-  margin: 0 0 14px;
+  margin: 0 0 12px;
   font-size: 13px;
   color: rgba(0, 0, 0, 0.45);
   line-height: 1.4;
@@ -1323,20 +1362,17 @@ h1 {
 }
 
 .home-theme-create {
-  border: 1px solid rgba(0, 0, 0, 0.15);
-  background: rgba(255, 255, 255, 0.6);
-  border-radius: 999px;
-  padding: 6px 12px;
+  border: none;
+  background: transparent;
+  padding: 4px 0;
   font-family: inherit;
   font-size: 13px;
   font-weight: 600;
-  color: #111;
+  color: rgba(0, 0, 0, 0.7);
   cursor: pointer;
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
 }
 
-.home-theme-create:active { opacity: 0.7; }
+.home-theme-create:active { opacity: 0.6; }
 
 /* 主题下拉气泡 */
 .home-theme-popover {
@@ -1399,18 +1435,21 @@ h1 {
   flex: 1;
 }
 
-.home-theme-popover-delete {
+.home-theme-popover-icon-btn {
   border: none;
   background: transparent;
-  padding: 8px 12px;
+  padding: 8px 8px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  opacity: 0.55;
+  color: rgba(0, 0, 0, 0.55);
+  opacity: 0.85;
 }
 
-.home-theme-popover-delete:hover { opacity: 1; }
+.home-theme-popover-icon-btn:hover { opacity: 1; color: #111; }
+
+.home-theme-popover-icon-btn:last-child { padding-right: 12px; }
 
 /* 自定义主题：空字母格子灰底白字 */
 .letter-card.is-empty-custom {

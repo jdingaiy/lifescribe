@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useRef, useState, useEffect, useCallback } from 'react'
+import { Fragment, useMemo, useRef, useState, useEffect, useLayoutEffect, useCallback } from 'react'
 import ReactCrop from 'react-image-crop'
 import 'react-image-crop/dist/ReactCrop.css'
 import { flushSync } from 'react-dom'
@@ -26,16 +26,18 @@ const folderModules = {
   architecture: import.meta.glob('../example/example_architecture/*.{png,jpg,jpeg,webp,gif,svg}', { eager: true, import: 'default' }),
 }
 
-// ── 预设主题表 ──
-// id=random 表示混合所有预设；其余 id 对应单个文件夹
-const PRESET_THEMES = [
-  { id: 'random', name: '随机主题', folders: ['tool', 'scarp', 'garbage2', 'garbage', 'architecture'] },
+// ── 主题表 ──
+// 单预设主题（每个对应一个文件夹）
+const SINGLE_PRESET_THEMES = [
   { id: 'tool', name: '工具主题', folders: ['tool'] },
   { id: 'scarp', name: '裂缝主题', folders: ['scarp'] },
   { id: 'garbage2', name: '铁器主题', folders: ['garbage2'] },
   { id: 'garbage', name: '垃圾堆主题', folders: ['garbage'] },
   { id: 'architecture', name: '建筑主题', folders: ['architecture'] },
 ]
+// 随机主题：独立分类，融合所有预设 + 我的主题资源
+const RANDOM_THEME_ID = 'random'
+const RANDOM_THEME_NAME = '随机主题'
 
 function shuffleArray(arr) {
   const copy = [...arr]
@@ -409,12 +411,23 @@ function saveCustomThemes(themes) {
   }
 }
 
+// 内联铅笔图标（编辑主题名）
+function PencilIcon(props) {
+  return (
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true" {...props}>
+      <path d="M11.207 2.207a1.5 1.5 0 1 1 2.121 2.121l-7.97 7.97-2.829.707.707-2.828 7.97-7.97z"
+        stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" fill="none" />
+    </svg>
+  )
+}
+
 // ── 顶部 Header ──
-function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onDeleteTheme, isScrolled }) {
+function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onRenameTheme, onDeleteTheme, isScrolled }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const date = useTodayDate()
   const weather = useWeather()
   const activeTheme = themes.find((t) => t.id === activeThemeId) || themes[0]
+  const headerRef = useRef(null)
 
   // 点击外部关闭菜单
   useEffect(() => {
@@ -428,8 +441,26 @@ function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onDelet
     return () => document.removeEventListener('click', handler)
   }, [menuOpen])
 
+  // 测量 header 真实高度，写到 :root 的 CSS var，主页 padding-top 会用它 + 24
+  useLayoutEffect(() => {
+    const el = headerRef.current
+    if (!el) return
+    const apply = () => {
+      const h = el.getBoundingClientRect().height
+      document.documentElement.style.setProperty('--home-header-h', `${Math.ceil(h)}px`)
+    }
+    apply()
+    const ro = new ResizeObserver(apply)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  const randomTheme = themes.find((t) => t.kind === 'random')
+  const presetThemes = themes.filter((t) => t.kind === 'preset')
+  const customThemes = themes.filter((t) => t.kind === 'custom')
+
   return (
-    <header className={`home-header ${isScrolled ? 'is-scrolled' : ''}`}>
+    <header ref={headerRef} className={`home-header ${isScrolled ? 'is-scrolled' : ''}`}>
       <div className="home-header-meta">
         <span>{date.monthDay}</span>
         <span>{date.weekday}</span>
@@ -447,7 +478,7 @@ function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onDelet
           className="home-theme-picker"
           onClick={(e) => { e.stopPropagation(); setMenuOpen((v) => !v) }}
         >
-          <span>{activeTheme?.name || '随机主题'}</span>
+          <span>{activeTheme?.name || RANDOM_THEME_NAME}</span>
           <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
             <path d="M2 4.5l4 4 4-4" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
@@ -459,21 +490,36 @@ function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onDelet
 
         {menuOpen ? (
           <div className="home-theme-popover" onClick={(e) => e.stopPropagation()}>
-            <div className="home-theme-popover-section-title">预设主题</div>
-            {themes.filter((t) => t.kind === 'preset').map((t) => (
+            {randomTheme ? (
               <button
-                key={t.id}
                 type="button"
-                className={`home-theme-popover-item ${t.id === activeThemeId ? 'is-active' : ''}`}
-                onClick={() => { onPickTheme(t.id); setMenuOpen(false) }}
+                className={`home-theme-popover-item ${randomTheme.id === activeThemeId ? 'is-active' : ''}`}
+                onClick={() => { onPickTheme(randomTheme.id); setMenuOpen(false) }}
               >
-                {t.name}
+                {randomTheme.name}
               </button>
-            ))}
-            {themes.some((t) => t.kind === 'custom') ? (
+            ) : null}
+
+            {presetThemes.length > 0 ? (
+              <>
+                <div className="home-theme-popover-section-title">预设主题</div>
+                {presetThemes.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={`home-theme-popover-item ${t.id === activeThemeId ? 'is-active' : ''}`}
+                    onClick={() => { onPickTheme(t.id); setMenuOpen(false) }}
+                  >
+                    {t.name}
+                  </button>
+                ))}
+              </>
+            ) : null}
+
+            {customThemes.length > 0 ? (
               <>
                 <div className="home-theme-popover-section-title">我的主题</div>
-                {themes.filter((t) => t.kind === 'custom').map((t) => (
+                {customThemes.map((t) => (
                   <div key={t.id} className={`home-theme-popover-item-row ${t.id === activeThemeId ? 'is-active' : ''}`}>
                     <button
                       type="button"
@@ -484,9 +530,17 @@ function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onDelet
                     </button>
                     <button
                       type="button"
-                      className="home-theme-popover-delete"
+                      className="home-theme-popover-icon-btn"
+                      aria-label="重命名主题"
+                      onClick={() => { setMenuOpen(false); onRenameTheme(t.id) }}
+                    >
+                      <PencilIcon />
+                    </button>
+                    <button
+                      type="button"
+                      className="home-theme-popover-icon-btn"
                       aria-label="删除主题"
-                      onClick={() => onDeleteTheme(t.id)}
+                      onClick={() => { setMenuOpen(false); onDeleteTheme(t.id) }}
                     >
                       <img src={iconClose} width={12} height={12} alt="" aria-hidden="true" />
                     </button>
@@ -501,6 +555,73 @@ function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onDelet
   )
 }
 
+// ── 通用：主题名称输入弹窗 ──
+function ThemeNameModal({ mode, initialName = '', onClose, onSubmit }) {
+  const [value, setValue] = useState(initialName)
+  const inputRef = useRef(null)
+  const title = mode === 'edit' ? '重命名主题' : '创建新主题'
+  const confirmLabel = mode === 'edit' ? '保存' : '创建'
+
+  useEffect(() => {
+    inputRef.current?.focus()
+    inputRef.current?.select()
+  }, [])
+
+  const trimmed = value.trim()
+  const submit = () => {
+    if (!trimmed) return
+    onSubmit(trimmed)
+  }
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="confirm-card theme-name-card" onClick={(e) => e.stopPropagation()}>
+        <p className="confirm-title">{title}</p>
+        <input
+          ref={inputRef}
+          className="theme-name-input"
+          value={value}
+          maxLength={24}
+          placeholder="主题名称"
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') { e.preventDefault(); submit() }
+            if (e.key === 'Escape') onClose()
+          }}
+        />
+        <div className="confirm-actions">
+          <button type="button" className="confirm-btn confirm-btn-cancel" onClick={onClose}>
+            取消
+          </button>
+          <button type="button" className="confirm-btn confirm-btn-save" onClick={submit} disabled={!trimmed}>
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ── 通用：删除主题确认弹窗 ──
+function DeleteThemeModal({ themeName, onClose, onConfirm }) {
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="confirm-card" onClick={(e) => e.stopPropagation()}>
+        <p className="confirm-title">删除主题「{themeName}」？</p>
+        <p className="confirm-desc">该主题下的所有素材都将丢失，操作不可恢复。</p>
+        <div className="confirm-actions">
+          <button type="button" className="confirm-btn confirm-btn-cancel" onClick={onClose}>
+            取消
+          </button>
+          <button type="button" className="confirm-btn confirm-btn-delete" onClick={onConfirm}>
+            删除
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function CollectionPage({
   themes,
   activeThemeId,
@@ -508,6 +629,7 @@ function CollectionPage({
   assetsByLetter,
   setAssetsByLetter,
   onCreateTheme,
+  onRenameTheme,
   onDeleteTheme,
 }) {
   const letters = useMemo(
@@ -516,10 +638,9 @@ function CollectionPage({
   )
   const activeTheme = themes.find((t) => t.id === activeThemeId) || themes[0]
   const isCustom = activeTheme?.kind === 'custom'
-  const isRandomPreset = activeTheme?.id === 'random'
-  const isSinglePreset = activeTheme?.kind === 'preset' && activeTheme?.id !== 'random'
+  const isRandomTheme = activeTheme?.kind === 'random'
   // 单预设主题不允许展开列表；只有 random 与 custom 可展开
-  const allowExpand = isCustom || isRandomPreset
+  const allowExpand = isCustom || isRandomTheme
   // 仅自定义主题可上传/编辑
   const editable = isCustom
 
@@ -926,6 +1047,7 @@ function CollectionPage({
         activeThemeId={activeThemeId}
         onPickTheme={setActiveThemeId}
         onCreateTheme={onCreateTheme}
+        onRenameTheme={onRenameTheme}
         onDeleteTheme={onDeleteTheme}
         isScrolled={isScrolled}
       />
@@ -1566,35 +1688,60 @@ function HomeBottomInput() {
 }
 
 function App() {
-  // 预设主题数据：模块加载后只构建一次；random 主题做 shuffle，cover 也随机
+  // 单预设主题数据：模块加载后只构建一次
   const presetThemesData = useMemo(() => {
     const data = {}
-    PRESET_THEMES.forEach((t) => {
-      data[t.id] = buildThemeAssets(t.folders, { shuffle: t.id === 'random' })
+    SINGLE_PRESET_THEMES.forEach((t) => {
+      data[t.id] = buildThemeAssets(t.folders)
     })
     return data
   }, [])
 
   const [customThemes, setCustomThemes] = useState(() => loadCustomThemes())
-  const [activeThemeId, setActiveThemeId] = useState('random')
+  const [activeThemeId, setActiveThemeId] = useState(RANDOM_THEME_ID)
 
-  // 持久化自定义主题（dataURL 较大，只能存 sessionStorage 简单兜底）
+  // 弹窗状态
+  const [themeNameModal, setThemeNameModal] = useState(null) // { mode:'create'|'edit', id?, initialName }
+  const [deleteThemeModal, setDeleteThemeModal] = useState(null) // { id, name }
+
+  // 持久化自定义主题（dataURL 较大，先用 sessionStorage 简单兜底）
   useEffect(() => { saveCustomThemes(customThemes) }, [customThemes])
 
-  // 合并主题列表（含 kind 字段）
+  // 主题列表（含 kind 字段）：随机 / 预设 / 自定义
   const themes = useMemo(() => [
-    ...PRESET_THEMES.map((t) => ({ id: t.id, name: t.name, kind: 'preset' })),
+    { id: RANDOM_THEME_ID, name: RANDOM_THEME_NAME, kind: 'random' },
+    ...SINGLE_PRESET_THEMES.map((t) => ({ id: t.id, name: t.name, kind: 'preset' })),
     ...customThemes.map((t) => ({ id: t.id, name: t.name, kind: 'custom' })),
   ], [customThemes])
+
+  // 随机主题数据：合并所有预设 + 自定义主题资源
+  const randomAssets = useMemo(() => {
+    const out = createEmptyAssets()
+    Object.values(presetThemesData).forEach((data) => {
+      Object.entries(data).forEach(([letter, urls]) => {
+        if (out[letter]) out[letter].push(...urls)
+      })
+    })
+    customThemes.forEach((t) => {
+      Object.entries(t.assets || {}).forEach(([letter, urls]) => {
+        if (out[letter]) out[letter].push(...urls)
+      })
+    })
+    Object.keys(out).forEach((letter) => {
+      out[letter] = shuffleArray(out[letter])
+    })
+    return out
+  }, [presetThemesData, customThemes])
 
   // 当前主题的 assets
   const activeTheme = themes.find((t) => t.id === activeThemeId) || themes[0]
   const assetsByLetter = useMemo(() => {
     if (!activeTheme) return createEmptyAssets()
+    if (activeTheme.kind === 'random') return randomAssets
     if (activeTheme.kind === 'preset') return presetThemesData[activeTheme.id] || createEmptyAssets()
     const ct = customThemes.find((t) => t.id === activeTheme.id)
     return ct?.assets || createEmptyAssets()
-  }, [activeTheme, presetThemesData, customThemes])
+  }, [activeTheme, presetThemesData, customThemes, randomAssets])
 
   // 仅自定义主题可写
   const setAssetsByLetter = useCallback((updater) => {
@@ -1607,19 +1754,41 @@ function App() {
   }, [activeTheme])
 
   const handleCreateTheme = useCallback(() => {
-    const name = window.prompt('请输入主题名称', '我的主题')
-    if (!name || !name.trim()) return
-    const id = `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
-    const newTheme = { id, name: name.trim(), assets: createEmptyAssets() }
-    setCustomThemes((prev) => [...prev, newTheme])
-    setActiveThemeId(id)
+    setThemeNameModal({ mode: 'create', initialName: '我的主题' })
   }, [])
 
-  const handleDeleteTheme = useCallback((id) => {
-    if (!window.confirm('确定要删除这个自定义主题吗？该主题下的所有素材都将丢失。')) return
+  const handleRenameTheme = useCallback((id) => {
+    const target = customThemes.find((t) => t.id === id)
+    if (!target) return
+    setThemeNameModal({ mode: 'edit', id, initialName: target.name })
+  }, [customThemes])
+
+  const handleSubmitThemeName = useCallback((name) => {
+    if (!themeNameModal) return
+    if (themeNameModal.mode === 'create') {
+      const id = `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+      const newTheme = { id, name, assets: createEmptyAssets() }
+      setCustomThemes((prev) => [...prev, newTheme])
+      setActiveThemeId(id)
+    } else if (themeNameModal.mode === 'edit') {
+      setCustomThemes((prev) => prev.map((t) => (t.id === themeNameModal.id ? { ...t, name } : t)))
+    }
+    setThemeNameModal(null)
+  }, [themeNameModal])
+
+  const handleRequestDeleteTheme = useCallback((id) => {
+    const target = customThemes.find((t) => t.id === id)
+    if (!target) return
+    setDeleteThemeModal({ id, name: target.name })
+  }, [customThemes])
+
+  const handleConfirmDeleteTheme = useCallback(() => {
+    if (!deleteThemeModal) return
+    const id = deleteThemeModal.id
     setCustomThemes((prev) => prev.filter((t) => t.id !== id))
-    setActiveThemeId((cur) => (cur === id ? 'random' : cur))
-  }, [])
+    setActiveThemeId((cur) => (cur === id ? RANDOM_THEME_ID : cur))
+    setDeleteThemeModal(null)
+  }, [deleteThemeModal])
 
   return (
     <div className="app-shell">
@@ -1634,7 +1803,8 @@ function App() {
               assetsByLetter={assetsByLetter}
               setAssetsByLetter={setAssetsByLetter}
               onCreateTheme={handleCreateTheme}
-              onDeleteTheme={handleDeleteTheme}
+              onRenameTheme={handleRenameTheme}
+              onDeleteTheme={handleRequestDeleteTheme}
             />
           }
         />
@@ -1645,6 +1815,23 @@ function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <HomeBottomInput />
+
+      {themeNameModal ? (
+        <ThemeNameModal
+          mode={themeNameModal.mode}
+          initialName={themeNameModal.initialName}
+          onClose={() => setThemeNameModal(null)}
+          onSubmit={handleSubmitThemeName}
+        />
+      ) : null}
+
+      {deleteThemeModal ? (
+        <DeleteThemeModal
+          themeName={deleteThemeModal.name}
+          onClose={() => setDeleteThemeModal(null)}
+          onConfirm={handleConfirmDeleteTheme}
+        />
+      ) : null}
     </div>
   )
 }
