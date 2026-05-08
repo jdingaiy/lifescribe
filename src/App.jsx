@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import JSZip from 'jszip'
 import './App.css'
+import { pickRandomHomeCopy } from './data/homeCopy'
 import iconArrowLeft from './assets/Arrow left.svg'
 import iconAlignLeft from './assets/Align left.svg'
 import iconAlignCenter from './assets/Align center.svg'
@@ -422,7 +423,7 @@ function PencilIcon(props) {
 }
 
 // ── 顶部 Header ──
-function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onRenameTheme, onDeleteTheme, isScrolled }) {
+function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onRenameTheme, onDeleteTheme, isScrolled, copy }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const date = useTodayDate()
   const weather = useWeather()
@@ -469,8 +470,8 @@ function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onRenam
           {weather.desc}
         </span>
       </div>
-      <h1 className="home-title">我是生活印诗机</h1>
-      <p className="home-subtitle">把日常字母印进诗里</p>
+      <h1 className="home-title">{copy?.title ?? '我是生活印诗机'}</h1>
+      <p className="home-subtitle">{copy?.subtitle ?? '把日常字母印进诗里'}</p>
 
       <div className="home-theme-row">
         <button
@@ -631,6 +632,7 @@ function CollectionPage({
   onCreateTheme,
   onRenameTheme,
   onDeleteTheme,
+  copy,
 }) {
   const letters = useMemo(
     () => Array.from({ length: 26 }, (_, index) => String.fromCharCode(65 + index)),
@@ -1050,6 +1052,7 @@ function CollectionPage({
         onRenameTheme={onRenameTheme}
         onDeleteTheme={onDeleteTheme}
         isScrolled={isScrolled}
+        copy={copy}
       />
 
       <section className="letter-grid" aria-label="A 到 Z 字母网格">
@@ -1668,7 +1671,7 @@ function PrintPage({ assetsByLetter, onInputChange }) {
 }
 
 // 主页底部的伪输入框：点击直接跳转到 /print
-function HomeBottomInput() {
+function HomeBottomInput({ placeholder }) {
   const navigate = useNavigate()
   const location = useLocation()
   if (location.pathname !== '/') return null
@@ -1681,7 +1684,7 @@ function HomeBottomInput() {
         onClick={() => navigate('/print')}
         aria-label="去打印"
       >
-        <span className="home-input-placeholder">输入印刷你的生活</span>
+        <span className="home-input-placeholder">{placeholder ?? '输入印刷你的生活'}</span>
       </button>
     </footer>
   )
@@ -1699,6 +1702,9 @@ function App() {
 
   const [customThemes, setCustomThemes] = useState(() => loadCustomThemes())
   const [activeThemeId, setActiveThemeId] = useState(RANDOM_THEME_ID)
+
+  // 主页文案：进入应用时随机抽一组（标题 / 副标题 / 输入框引导语）
+  const [homeCopy] = useState(() => pickRandomHomeCopy())
 
   // 弹窗状态
   const [themeNameModal, setThemeNameModal] = useState(null) // { mode:'create'|'edit', id?, initialName }
@@ -1805,6 +1811,7 @@ function App() {
               onCreateTheme={handleCreateTheme}
               onRenameTheme={handleRenameTheme}
               onDeleteTheme={handleRequestDeleteTheme}
+              copy={homeCopy}
             />
           }
         />
@@ -1814,7 +1821,7 @@ function App() {
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      <HomeBottomInput />
+      <HomeBottomInput placeholder={homeCopy?.placeholder} />
 
       {themeNameModal ? (
         <ThemeNameModal
