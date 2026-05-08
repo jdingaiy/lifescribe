@@ -1258,17 +1258,10 @@ h1 {
   cursor: default;
 }
 
-/* ── 主页 Header：流式占位，整体随页面上滑滚出，主题筛选行吸顶 ── */
-.home-header {
-  position: relative;
-  z-index: 50;
-  padding-top: calc(env(safe-area-inset-top, 0px) + 14px);
-  background: transparent;
-}
-
-/* 顶部区：日期/标题/副标题，跟随页面滚出 */
+/* ── 主页顶部区（日期/标题/副标题）：跟随页面正常滚出 ── */
 .home-header-top {
   position: relative;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 14px);
 }
 
 /* 哨兵：用 IntersectionObserver 判断主题行是否吸顶 */

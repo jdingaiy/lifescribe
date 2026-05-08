@@ -462,9 +462,11 @@ function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onRenam
   const presetThemes = themes.filter((t) => t.kind === 'preset')
   const customThemes = themes.filter((t) => t.kind === 'custom')
 
+  // 用 Fragment：让 home-theme-row 直接成为 <main> 的子元素，
+  // 这样 sticky 的"参考容器"是整个主页，而不是被高度只有自己的 header 限制
   return (
-    <header className="home-header">
-      <div className="home-header-top">
+    <>
+      <header className="home-header-top">
         <div className="home-header-meta">
           <span>{date.monthDay}</span>
           <span>{date.weekday}</span>
@@ -475,7 +477,7 @@ function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onRenam
         </div>
         <h1 className="home-title">{copy?.title ?? '我是生活印诗机'}</h1>
         <p className="home-subtitle">{copy?.subtitle ?? '把日常字母印进诗里'}</p>
-      </div>
+      </header>
 
       {/* 哨兵：放在 sticky 元素正上方，用 IO 检测吸顶时机 */}
       <div ref={sentinelRef} className="home-theme-sentinel" aria-hidden="true" />
@@ -559,7 +561,7 @@ function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onRenam
           </div>
         ) : null}
       </div>
-    </header>
+    </>
   )
 }
 
