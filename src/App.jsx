@@ -1,4 +1,7 @@
-import { Fragment, useMemo, useRef, useState, useEffect } from 'react'
+import { Fragment, useMemo, useRef, useState, useEffect, useCallback } from 'react'
+import ReactCrop from 'react-image-crop'
+import 'react-image-crop/dist/ReactCrop.css'
+import { flushSync } from 'react-dom'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import JSZip from 'jszip'
 import './App.css'
@@ -7,6 +10,9 @@ import iconAlignLeft from './assets/Align left.svg'
 import iconAlignCenter from './assets/Align center.svg'
 import iconAlignRight from './assets/Align right.svg'
 import iconPlus from './assets/Plus.svg'
+import iconRemoveBg from './assets/removebg.svg'
+import iconCrop from './assets/Crop.svg'
+import iconClose from './assets/X.svg'
 import iconRatio11 from './assets/1_1.svg'
 import iconRatio34 from './assets/3_4.svg'
 import iconRatio916 from './assets/9_16.svg'
@@ -335,10 +341,24 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
   const [contextAsset, setContextAsset] = useState(null)
   // 删除确认：{ letter, index }
   const [deleteConfirm, setDeleteConfirm] = useState(null)
-  // 背景去除状态：null | { status: 'loading' } | { status: 'done', letter, processedUrl, queue }
+  // 图片处理流程状态：
+  //   null
+  //   { status:'preview',  letter, dataUrl, queue }
+  //   { status:'cropping', letter, dataUrl, queue }
+  //   { status:'loading',  letter, dataUrl, queue }
+  //   { status:'done',     letter, processedUrl, queue }
+  //   { status:'error',    letter, dataUrl, queue }
   const [bgRemoval, setBgRemoval] = useState(null)
-  // 处理耗时计数（秒）
+  // bg removal 计时
   const [elapsed, setElapsed] = useState(0)
+  // react-image-crop 裁剪选区
+  const [cropState, setCropState] = useState(null)
+  const [completedCrop, setCompletedCrop] = useState(null)
+  const [flySave, setFlySave] = useState(null)
+  const cropImgRef = useRef(null)
+  const imageProcImgRef = useRef(null)
+  const bgRemovalJobRef = useRef(0)
+  const bgRemovalWorkerRef = useRef(null)
 
   const uploadInputRef = useRef(null)
   const cameraInputRef = useRef(null)
@@ -349,14 +369,19 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
   const prevActiveLetterRef = useRef('')
   const prevAssetCountRef = useRef(0)
 
+  useEffect(() => () => {
+    bgRemovalWorkerRef.current?.terminate()
+    bgRemovalWorkerRef.current = null
+  }, [])
+
   // 弹层打开时禁止页面滚动
   useEffect(() => {
-    const isOpen = pickerOpen || !!contextAsset || !!deleteConfirm || !!bgRemoval
+    const isOpen = pickerOpen || !!contextAsset || !!deleteConfirm || !!bgRemoval || !!flySave
     document.body.style.overflow = isOpen ? 'hidden' : ''
     return () => { document.body.style.overflow = '' }
-  }, [pickerOpen, contextAsset, deleteConfirm, bgRemoval])
+  }, [pickerOpen, contextAsset, deleteConfirm, bgRemoval, flySave])
 
-  // 处理中计时
+  // bg removal 计时（只在 loading 时跑）
   useEffect(() => {
     if (bgRemoval?.status !== 'loading') { setElapsed(0); return }
     setElapsed(0)
@@ -411,29 +436,16 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
     return new Blob([u8], { type: mime })
   }
 
-  // ── 背景去除队列处理 ──
-  const processNext = async (queue, letter) => {
+  // ── 队列推进：显示下一张的预览卡片，或全部完成则关闭 ──
+  const processNext = useCallback((queue, letter) => {
     if (!queue.length) { setBgRemoval(null); return }
     const [dataUrl, ...rest] = queue
-    setBgRemoval({ status: 'loading', letter, dataUrl, queue: rest })
-    try {
-      const { removeBackground } = await import('@imgly/background-removal')
-      const blob = dataUrlToBlob(dataUrl)
-      const resultBlob = await removeBackground(blob, {
-        // small 模型（u2netp ~4 MB），比默认 medium 快 10x，移动端约 10-20s
-        model: 'small',
-        output: { format: 'image/png', quality: 1 },
-      })
-      const croppedBlob = await autoCropTransparent(resultBlob)
-      const processedUrl = URL.createObjectURL(croppedBlob)
-      setBgRemoval({ status: 'done', letter, processedUrl, queue: rest })
-    } catch (err) {
-      console.error('[bg-removal] failed:', err)
-      setBgRemoval({ status: 'error', letter, dataUrl, queue: rest })
-    }
-  }
+    setBgRemoval({ status: 'preview', letter, dataUrl, queue: rest })
+    setCropState(null)
+    setCompletedCrop(null)
+  }, [])
 
-  // ── 上传处理（改为触发背景去除） ──
+  // ── 上传：读完文件后先进预览 ──
   const handleUpload = async (event) => {
     const files = Array.from(event.target.files || [])
     const letter = uploadLetterRef.current || activeLetter
@@ -445,36 +457,218 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
     processNext(dataUrls, letter)
   }
 
-  // 保存当前处理结果，继续下一张
-  const handleBgSave = () => {
-    if (!bgRemoval || bgRemoval.status !== 'done') return
-    const { letter, processedUrl, queue } = bgRemoval
+  // ── 保存动效：图片飞入对应字母格。
+  // 先把新素材设为 cover，避免动画结束后字母卡片从旧 cover 闪到新 cover。
+  const startSaveFlyAnimation = useCallback((src, letter, queue) => {
+    const sourceRect = imageProcImgRef.current?.getBoundingClientRect()
+    const targetRect = cardRefs.current[letter]?.getBoundingClientRect()
+    const fallbackSize = 56
+    const start = sourceRect || {
+      left: window.innerWidth / 2 - fallbackSize,
+      top: window.innerHeight / 2 - fallbackSize,
+      width: fallbackSize * 2,
+      height: fallbackSize * 2,
+    }
+    const target = targetRect || {
+      left: window.innerWidth / 2 - fallbackSize / 2,
+      top: window.innerHeight / 2 - fallbackSize / 2,
+      width: fallbackSize,
+      height: fallbackSize,
+    }
+
     setAssetsByLetter((prev) => ({
       ...prev,
-      [letter]: [...(prev[letter] || []), processedUrl],
+      // 新增素材放到最前面，作为该字母集合 cover
+      [letter]: [src, ...(prev[letter] || [])],
     }))
+
+    setFlySave({
+      src,
+      letter,
+      queue,
+      start,
+      target,
+    })
+  }, [setAssetsByLetter])
+
+  const handleSaveFlyEnd = () => {
+    if (!flySave) return
+    const { letter, queue } = flySave
+    setFlySave(null)
     processNext(queue, letter)
   }
 
-  // 丢弃当前处理结果，继续下一张
-  const handleBgDiscard = () => {
-    if (!bgRemoval || bgRemoval.status !== 'done') return
-    URL.revokeObjectURL(bgRemoval.processedUrl)
+  // ── 预览：直接保存原图，继续下一张 ──
+  const handleSaveAsIs = () => {
+    if (!bgRemoval || bgRemoval.status !== 'preview') return
+    const { letter, dataUrl, queue } = bgRemoval
+    startSaveFlyAnimation(dataUrl, letter, queue)
+  }
+
+  // ── 预览：丢弃这张，继续下一张 ──
+  const handleSkipImage = () => {
+    if (!bgRemoval || bgRemoval.status !== 'preview') return
     processNext(bgRemoval.queue, bgRemoval.letter)
   }
 
-  // 错误时：保存原图并继续
+  // ── 预览 / 去背景结果 → 裁剪模式 ──
+  const handleStartCrop = () => {
+    if (!bgRemoval || (bgRemoval.status !== 'preview' && bgRemoval.status !== 'done')) return
+    setCropState(null)
+    setCompletedCrop(null)
+    if (bgRemoval.status === 'done') {
+      setBgRemoval({
+        status: 'cropping',
+        letter: bgRemoval.letter,
+        dataUrl: bgRemoval.processedUrl,
+        queue: bgRemoval.queue,
+        cropSource: 'done',
+      })
+      return
+    }
+    setBgRemoval({ ...bgRemoval, status: 'cropping', cropSource: 'preview' })
+  }
+
+  // ── 关闭整个上传图片流程 ──
+  const handleCloseImageFlow = () => {
+    bgRemovalJobRef.current += 1
+    bgRemovalWorkerRef.current?.terminate()
+    bgRemovalWorkerRef.current = null
+    if (bgRemoval?.status === 'done' && bgRemoval.processedUrl?.startsWith('blob:')) {
+      URL.revokeObjectURL(bgRemoval.processedUrl)
+    }
+    if (bgRemoval?.status === 'cropping' && bgRemoval.cropSource === 'done' && bgRemoval.dataUrl?.startsWith('blob:')) {
+      URL.revokeObjectURL(bgRemoval.dataUrl)
+    }
+    flushSync(() => {
+      setBgRemoval(null)
+      setCropState(null)
+      setCompletedCrop(null)
+    })
+  }
+
+  // ── 去背景：取消，回到上一步预览 ──
+  const handleCancelRemoveBg = () => {
+    if (!bgRemoval || bgRemoval.status !== 'loading') return
+    bgRemovalJobRef.current += 1
+    bgRemovalWorkerRef.current?.terminate()
+    bgRemovalWorkerRef.current = null
+    flushSync(() => {
+      setBgRemoval({ status: 'preview', letter: bgRemoval.letter, dataUrl: bgRemoval.dataUrl, queue: bgRemoval.queue })
+    })
+  }
+
+  // ── 裁剪：取消，回到进入裁剪前的状态 ──
+  const handleCancelCrop = () => {
+    if (!bgRemoval || bgRemoval.status !== 'cropping') return
+    if (bgRemoval.cropSource === 'done') {
+      setBgRemoval({ status: 'done', letter: bgRemoval.letter, processedUrl: bgRemoval.dataUrl, queue: bgRemoval.queue })
+    } else {
+      setBgRemoval({ status: 'preview', letter: bgRemoval.letter, dataUrl: bgRemoval.dataUrl, queue: bgRemoval.queue })
+    }
+    setCropState(null)
+    setCompletedCrop(null)
+  }
+
+  // ── 裁剪：确认，用 canvas 提取裁剪区域，回到预览 ──
+  const handleConfirmCrop = () => {
+    if (!bgRemoval || bgRemoval.status !== 'cropping') return
+    const img = cropImgRef.current
+    if (!img || !completedCrop?.width || !completedCrop?.height) {
+      // 没有选区，回到进入裁剪前的状态
+      handleCancelCrop()
+      return
+    }
+    const scaleX = img.naturalWidth / img.width
+    const scaleY = img.naturalHeight / img.height
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.floor(completedCrop.width * scaleX)
+    canvas.height = Math.floor(completedCrop.height * scaleY)
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(
+      img,
+      Math.floor(completedCrop.x * scaleX), Math.floor(completedCrop.y * scaleY),
+      Math.floor(completedCrop.width * scaleX), Math.floor(completedCrop.height * scaleY),
+      0, 0, canvas.width, canvas.height,
+    )
+    const croppedDataUrl = canvas.toDataURL('image/png')
+    if (bgRemoval.cropSource === 'done') {
+      if (bgRemoval.dataUrl?.startsWith('blob:')) URL.revokeObjectURL(bgRemoval.dataUrl)
+      setBgRemoval({ status: 'done', letter: bgRemoval.letter, processedUrl: croppedDataUrl, queue: bgRemoval.queue })
+    } else {
+      setBgRemoval({ status: 'preview', letter: bgRemoval.letter, dataUrl: croppedDataUrl, queue: bgRemoval.queue })
+    }
+    setCropState(null)
+    setCompletedCrop(null)
+  }
+
+  // ── 预览 → 去除背景（异步） ──
+  const handleRemoveBg = async () => {
+    if (!bgRemoval || bgRemoval.status !== 'preview') return
+    const { letter, dataUrl, queue } = bgRemoval
+    const jobId = bgRemovalJobRef.current + 1
+    bgRemovalJobRef.current = jobId
+    setBgRemoval({ status: 'loading', letter, dataUrl, queue })
+    try {
+      bgRemovalWorkerRef.current?.terminate()
+      const worker = new Worker(new URL('./bgRemoval.worker.js', import.meta.url), { type: 'module' })
+      bgRemovalWorkerRef.current = worker
+      const blob = dataUrlToBlob(dataUrl)
+      const resultBlob = await new Promise((resolve, reject) => {
+        worker.onmessage = (event) => {
+          const { ok, blob: outputBlob, error } = event.data || {}
+          if (ok) resolve(outputBlob)
+          else reject(new Error(error || 'Background removal failed'))
+        }
+        worker.onerror = reject
+        worker.postMessage({
+          blob,
+          config: {
+            model: 'isnet',
+            output: { format: 'image/png', quality: 1, type: 'foreground' },
+          },
+        })
+      })
+      if (bgRemovalWorkerRef.current === worker) {
+        worker.terminate()
+        bgRemovalWorkerRef.current = null
+      }
+      if (jobId !== bgRemovalJobRef.current) return
+      const croppedBlob = await autoCropTransparent(resultBlob)
+      if (jobId !== bgRemovalJobRef.current) return
+      const processedUrl = URL.createObjectURL(croppedBlob)
+      setBgRemoval({ status: 'done', letter, processedUrl, queue })
+    } catch (err) {
+      bgRemovalWorkerRef.current?.terminate()
+      bgRemovalWorkerRef.current = null
+      if (jobId !== bgRemovalJobRef.current) return
+      console.error('[bg-removal] failed:', err)
+      setBgRemoval({ status: 'error', letter, dataUrl, queue })
+    }
+  }
+
+  // ── 去背景结果：保存，继续下一张 ──
+  const handleBgSave = () => {
+    if (!bgRemoval || bgRemoval.status !== 'done') return
+    const { letter, processedUrl, queue } = bgRemoval
+    startSaveFlyAnimation(processedUrl, letter, queue)
+  }
+
+  // ── 去背景结果：丢弃，继续下一张 ──
+  const handleBgDiscard = () => {
+    if (!bgRemoval || bgRemoval.status !== 'done') return
+    if (bgRemoval.processedUrl?.startsWith('blob:')) URL.revokeObjectURL(bgRemoval.processedUrl)
+    processNext(bgRemoval.queue, bgRemoval.letter)
+  }
+
+  // ── 去背景失败：保存原图，继续下一张 ──
   const handleBgSkip = () => {
     if (!bgRemoval || bgRemoval.status !== 'error') return
     const { letter, dataUrl, queue } = bgRemoval
-    setAssetsByLetter((prev) => ({
-      ...prev,
-      [letter]: [...(prev[letter] || []), dataUrl],
-    }))
-    processNext(queue, letter)
+    startSaveFlyAnimation(dataUrl, letter, queue)
   }
 
-  // 错误时：直接丢弃并继续
+  // ── 去背景失败：丢弃，继续下一张 ──
   const handleBgSkipDiscard = () => {
     if (!bgRemoval || bgRemoval.status !== 'error') return
     processNext(bgRemoval.queue, bgRemoval.letter)
@@ -710,48 +904,143 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
         </div>
       ) : null}
 
-      {/* ── 背景去除加载 / 结果 / 错误 ── */}
+      {/* ── 图片处理流程：预览 / 裁剪 / 结果 / 错误 ── */}
       {bgRemoval ? (
-        <div className="bg-removal-overlay">
-          {bgRemoval.status === 'loading' ? (
-            <div className="bg-removal-card bg-removal-card--loading">
-              <div className="bg-removal-spinner" />
-              <p className="bg-removal-label">Removing background…</p>
-              <p className="bg-removal-time">
-                {elapsed < 3
-                  ? 'Starting up…'
-                  : elapsed < 15
-                    ? `About ${Math.max(3, 18 - elapsed)}s remaining`
-                    : 'Almost done…'}
-              </p>
+        <div className={`bg-removal-overlay ${flySave ? 'is-saving' : ''}`}>
+          {/* 所有状态共用同一张卡片，按参考图切换 input / loading / result / crop */}
+          <div className={`bg-removal-card bg-removal-card--${bgRemoval.status}`}>
+            <div className="imgproc-tool-row">
+              {bgRemoval.status !== 'cropping' && bgRemoval.status !== 'loading' ? (
+                <>
+                  <button
+                    type="button"
+                    className="imgproc-tool-btn"
+                    onClick={bgRemoval.status === 'preview' ? handleRemoveBg : undefined}
+                    disabled={bgRemoval.status !== 'preview'}
+                  >
+                    <img className="imgproc-tool-icon" src={iconRemoveBg} alt="" aria-hidden="true" />
+                    去背景
+                  </button>
+                  <button
+                    type="button"
+                    className="imgproc-tool-btn"
+                    onClick={(bgRemoval.status === 'preview' || bgRemoval.status === 'done') ? handleStartCrop : undefined}
+                    disabled={bgRemoval.status !== 'preview' && bgRemoval.status !== 'done'}
+                  >
+                    <img className="imgproc-tool-icon" src={iconCrop} alt="" aria-hidden="true" />
+                    裁剪
+                  </button>
+                </>
+              ) : <span className="imgproc-tool-spacer" />}
+              <button
+                type="button"
+                className="imgproc-close-btn"
+                onClick={handleCloseImageFlow}
+                aria-label="关闭"
+              >
+                <img src={iconClose} alt="" aria-hidden="true" />
+              </button>
             </div>
-          ) : bgRemoval.status === 'error' ? (
-            <div className="bg-removal-card bg-removal-card--error">
-              <p className="bg-removal-label">Background removal failed</p>
-              <p className="bg-removal-time">Save the original photo, or discard it?</p>
-              <div className="bg-removal-actions">
-                <button type="button" className="confirm-btn confirm-btn-cancel" onClick={handleBgSkipDiscard}>
-                  Discard
-                </button>
-                <button type="button" className="confirm-btn confirm-btn-save" onClick={handleBgSkip}>
-                  Save original
-                </button>
+
+            <div className="imgproc-stage">
+              <div className={`imgproc-img-wrap ${(bgRemoval.status === 'done' || (bgRemoval.status === 'cropping' && bgRemoval.cropSource === 'done')) ? 'imgproc-img-wrap--glass' : ''}`}>
+                {bgRemoval.status === 'cropping' ? (
+                  <ReactCrop
+                    crop={cropState}
+                    onChange={(c) => setCropState(c)}
+                    onComplete={(c) => setCompletedCrop(c)}
+                    style={{ width: '100%' }}
+                  >
+                    <img
+                      ref={(el) => { cropImgRef.current = el; imageProcImgRef.current = el }}
+                      src={bgRemoval.dataUrl}
+                      alt="Crop"
+                      className="imgproc-img"
+                    />
+                  </ReactCrop>
+                ) : bgRemoval.status === 'done' ? (
+                  <img
+                    ref={imageProcImgRef}
+                    className="imgproc-img imgproc-img--transparent-bg"
+                    src={bgRemoval.processedUrl}
+                    alt="Result"
+                  />
+                ) : (
+                  <img
+                    ref={imageProcImgRef}
+                    className="imgproc-img"
+                    src={bgRemoval.dataUrl}
+                    alt="Preview"
+                  />
+                )}
+
+                {bgRemoval.status === 'loading' ? (
+                  <div className="imgproc-loading-overlay">
+                    <p className="imgproc-loading-text">
+                      {elapsed < 15 ? `预计还需 ${Math.max(3, 18 - elapsed)} 秒` : '即将完成…'}
+                    </p>
+                  </div>
+                ) : null}
               </div>
             </div>
-          ) : (
-            <div className="bg-removal-card bg-removal-card--done">
-              <img className="bg-removal-preview" src={bgRemoval.processedUrl} alt="Result" />
-              <div className="bg-removal-actions">
-                <button type="button" className="confirm-btn confirm-btn-cancel" onClick={handleBgDiscard}>
-                  Discard
-                </button>
-                <button type="button" className="confirm-btn confirm-btn-save" onClick={handleBgSave}>
-                  Save
+
+            {bgRemoval.status === 'loading' ? (
+              <div className="imgproc-footer">
+                <button type="button" className="imgproc-crop-action" onClick={handleCancelRemoveBg}>
+                  取消去背景
                 </button>
               </div>
-            </div>
-          )}
+            ) : bgRemoval.status === 'preview' ? (
+              <div className="imgproc-footer">
+                <button type="button" className="imgproc-save-btn" onClick={handleSaveAsIs}>
+                  保存为我的 {bgRemoval.letter}
+                </button>
+              </div>
+            ) : bgRemoval.status === 'cropping' ? (
+              <div className="imgproc-crop-actions">
+                <button type="button" className="imgproc-crop-action" onClick={handleCancelCrop}>
+                  取消裁剪
+                </button>
+                <button type="button" className="imgproc-crop-action imgproc-crop-action--primary" onClick={handleConfirmCrop}>
+                  确认
+                </button>
+              </div>
+            ) : bgRemoval.status === 'done' ? (
+              <div className="imgproc-footer">
+                <button type="button" className="imgproc-save-btn" onClick={handleBgSave}>
+                  保存为我的 {bgRemoval.letter}
+                </button>
+              </div>
+            ) : bgRemoval.status === 'error' ? (
+              <div className="imgproc-footer">
+                <p className="bg-removal-label">去背景失败</p>
+                <button type="button" className="imgproc-save-btn" onClick={handleBgSkip}>
+                  保存原图
+                </button>
+              </div>
+            ) : null}
+          </div>
         </div>
+      ) : null}
+
+      {flySave ? (
+        <img
+          className="save-fly-image"
+          src={flySave.src}
+          alt=""
+          aria-hidden="true"
+          onAnimationEnd={handleSaveFlyEnd}
+          style={{
+            '--fly-start-x': `${flySave.start.left}px`,
+            '--fly-start-y': `${flySave.start.top}px`,
+            '--fly-start-w': `${flySave.start.width}px`,
+            '--fly-start-h': `${flySave.start.height}px`,
+            '--fly-end-x': `${flySave.target.left}px`,
+            '--fly-end-y': `${flySave.target.top}px`,
+            '--fly-end-w': `${flySave.target.width}px`,
+            '--fly-end-h': `${flySave.target.height}px`,
+          }}
+        />
       ) : null}
     </main>
   )

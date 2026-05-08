@@ -471,44 +471,351 @@ h1 {
 }
 
 /* ── 背景去除专用蒙层：轻薄半透明，卡片 blur 才能透出页面内容 ── */
+/* ── 图片处理 overlay：轻薄遮罩 ── */
 .bg-removal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.15);
+  background: rgba(0, 0, 0, 0.35);
   z-index: 200;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: 16px;
   animation: sheet-overlay-in 0.18s ease both;
 }
 
-/* ── 背景去除卡片：加载态与结果态同高，磨砂玻璃 ── */
+/* ── 图片处理流程：无外层卡片白底，仅控制元素在页面中的位置 ── */
 .bg-removal-card {
-  width: 100%;
-  max-width: 300px;
-  height: 320px;
-  background: rgba(210, 210, 210, 0.55);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border-radius: 24px;
-  overflow: hidden;
+  position: relative;
+  width: calc(100vw - 32px);
+  max-width: 460px;
+  height: calc(100dvh - 32px);
+  background: transparent;
+  border-radius: 0;
+  overflow: visible;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 24px 20px 20px;
-  gap: 12px;
+  padding: 0;
+  box-shadow: none;
 }
 
-/* 结果态：图片撑满可用空间，actions 贴底 */
-.bg-removal-card--done {
-  justify-content: flex-start;
-}
-
-/* 错误态：居中文案 + actions */
-.bg-removal-card--error {
+.bg-removal-card--loading,
+.bg-removal-card--cropping {
   justify-content: center;
+}
+
+.bg-removal-overlay.is-saving {
+  background: transparent;
+  pointer-events: none;
+}
+
+.bg-removal-overlay.is-saving .bg-removal-card {
+  opacity: 0;
+  transform: scale(0.98);
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+
+/* 顶部小胶囊工具按钮 */
+.imgproc-tool-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 12px;
+  flex-shrink: 0;
+}
+
+.imgproc-tool-btn {
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  color: rgba(0, 0, 0, 0.7);
+  height: 28px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: inherit;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+}
+
+.imgproc-tool-btn:disabled {
+  opacity: 0.92;
+  cursor: default;
+}
+
+.imgproc-tool-icon {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+.imgproc-tool-spacer {
+  flex: 1;
+}
+
+.imgproc-close-btn {
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  box-shadow: 0 1px 6px rgba(0,0,0,0.1);
+}
+
+.imgproc-close-btn img {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+
+.imgproc-close-btn:active { opacity: 0.7; }
+
+/* 图片舞台：跟随图片高度，整组内容一起居中 */
+.imgproc-stage {
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bg-removal-card--preview .imgproc-stage,
+.bg-removal-card--done .imgproc-stage,
+.bg-removal-card--error .imgproc-stage,
+.bg-removal-card--loading .imgproc-stage,
+.bg-removal-card--cropping .imgproc-stage {
+  margin: 0;
+}
+
+.imgproc-img-wrap {
+  width: 100%;
+  max-height: calc(100dvh - 172px);
+  border-radius: 16px;
+  overflow: hidden;
+  background: transparent;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.imgproc-img-wrap--glass {
+  background: rgba(235, 235, 240, 0.68);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  backdrop-filter: blur(18px) saturate(170%);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.28);
+}
+
+.imgproc-img {
+  width: 100%;
+  height: auto;
+  max-height: calc(100dvh - 172px);
+  object-fit: contain;
+  display: block;
+}
+
+.bg-removal-card--done .imgproc-img {
+  object-fit: contain;
+}
+
+/* ReactCrop 跟随图片原始比例，不强制铺满方形 */
+.imgproc-img-wrap .ReactCrop {
+  width: 100%;
+  max-height: calc(100dvh - 172px);
+}
+.imgproc-img-wrap .ReactCrop__child-wrapper {
+  width: 100%;
+}
+.imgproc-img-wrap .ReactCrop__child-wrapper img {
+  width: 100%;
+  height: auto;
+  max-height: calc(100dvh - 172px);
+  object-fit: contain;
+}
+
+/* ── loading：柔和玻璃雾面 + 轻微呼吸高光 ── */
+.imgproc-loading-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: rgba(245, 245, 245, 0.34);
+  -webkit-backdrop-filter: blur(7px) saturate(115%);
+  backdrop-filter: blur(7px) saturate(115%);
+}
+
+.imgproc-loading-overlay::before {
+  content: '';
+  position: absolute;
+  inset: -25%;
+  background:
+    radial-gradient(circle at 35% 45%, rgba(255,255,255,0.72) 0 18%, transparent 38%),
+    linear-gradient(115deg, transparent 18%, rgba(255,255,255,0.42) 42%, rgba(255,255,255,0.12) 58%, transparent 82%);
+  transform: translateX(-18%) rotate(8deg);
+  animation: soft-loading-glow 2.2s ease-in-out infinite alternate;
+}
+
+.imgproc-loading-overlay::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(255,255,255,0.08);
+  animation: loading-breathe 1.8s ease-in-out infinite alternate;
+}
+
+@keyframes soft-loading-glow {
+  0%   { transform: translateX(-20%) rotate(8deg); opacity: 0.48; }
+  100% { transform: translateX(20%) rotate(8deg); opacity: 0.78; }
+}
+
+@keyframes loading-breathe {
+  0%   { opacity: 0.25; }
+  100% { opacity: 0.55; }
+}
+
+/* done 状态图片：透明区域透出磨砂玻璃底 */
+.imgproc-img--transparent-bg {
+  background: transparent;
+}
+
+.imgproc-loading-text {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(0,0,0,0.62);
+  text-align: center;
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+}
+
+.imgproc-footer {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+.bg-removal-card--loading .imgproc-footer {
+  margin-top: 12px;
+}
+
+.imgproc-save-btn {
+  width: 100%;
+  border: none;
+  border-radius: 999px;
+  background: #111;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  font-family: inherit;
+  line-height: 1;
+  padding: 15px 16px;
+  cursor: pointer;
+}
+
+.imgproc-save-btn:active { opacity: 0.75; }
+
+.imgproc-cancel {
+  border: none;
+  background: transparent;
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.48);
+  cursor: pointer;
+  padding: 0;
+  font-family: inherit;
+  text-align: center;
+}
+
+.imgproc-crop-actions {
+  width: 100%;
+  margin-top: 12px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+}
+
+.imgproc-crop-action {
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: rgba(0,0,0,0.62);
+  min-width: 58px;
+  height: 28px;
+  padding: 0 14px;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+}
+
+.imgproc-crop-action--primary {
+  background: #111;
+  color: #fff;
+}
+
+.imgproc-crop-action:active { opacity: 0.7; }
+
+.save-fly-image {
+  position: fixed;
+  left: var(--fly-start-x);
+  top: var(--fly-start-y);
+  width: var(--fly-start-w);
+  height: var(--fly-start-h);
+  object-fit: contain;
+  border-radius: 16px;
+  z-index: 260;
+  pointer-events: none;
+  filter: drop-shadow(0 12px 28px rgba(0,0,0,0.22));
+  animation: save-fly-to-letter 0.62s cubic-bezier(0.22, 0.9, 0.28, 1) forwards;
+  will-change: left, top, width, height, border-radius, opacity, transform;
+}
+
+@keyframes save-fly-to-letter {
+  0% {
+    left: var(--fly-start-x);
+    top: var(--fly-start-y);
+    width: var(--fly-start-w);
+    height: var(--fly-start-h);
+    border-radius: 16px;
+    opacity: 1;
+    transform: scale(1);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.92);
+  }
+  100% {
+    left: var(--fly-end-x);
+    top: var(--fly-end-y);
+    width: var(--fly-end-w);
+    height: var(--fly-end-h);
+    border-radius: 18px;
+    opacity: 0.18;
+    transform: scale(0.86);
+  }
 }
 
 .bg-removal-spinner {
