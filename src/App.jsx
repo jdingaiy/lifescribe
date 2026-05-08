@@ -444,15 +444,16 @@ function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onRenam
   }, [menuOpen])
 
   // 监听 sentinel 是否离开视口顶部 → 主题行进入吸顶状态
+  // 注意：sentinel 高度为 0，intersectionRatio 永远是 0，必须用 isIntersecting 判断
   useEffect(() => {
     const el = sentinelRef.current
     if (!el) return
     const ob = new IntersectionObserver(
       ([entry]) => {
-        // sentinel 完全滚出（intersectionRatio === 0）= 主题行已经吸顶
-        setStuck(entry.intersectionRatio === 0)
+        // sentinel 在视口内 = 还没吸顶；完全离开视口 = 主题行已吸顶
+        setStuck(!entry.isIntersecting)
       },
-      { threshold: [0, 1] },
+      { threshold: 0 },
     )
     ob.observe(el)
     return () => ob.disconnect()
