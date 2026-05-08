@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useRef, useState, useEffect, useLayoutEffect, useCallback } from 'react'
+import { Fragment, useMemo, useRef, useState, useEffect, useCallback } from 'react'
 import ReactCrop from 'react-image-crop'
 import 'react-image-crop/dist/ReactCrop.css'
 import { flushSync } from 'react-dom'
@@ -423,12 +423,13 @@ function PencilIcon(props) {
 }
 
 // ── 顶部 Header ──
-function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onRenameTheme, onDeleteTheme, isScrolled, copy }) {
+function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onRenameTheme, onDeleteTheme, copy }) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [stuck, setStuck] = useState(false)
   const date = useTodayDate()
   const weather = useWeather()
   const activeTheme = themes.find((t) => t.id === activeThemeId) || themes[0]
-  const headerRef = useRef(null)
+  const sentinelRef = useRef(null)
 
   // 点击外部关闭菜单
   useEffect(() => {
@@ -442,18 +443,19 @@ function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onRenam
     return () => document.removeEventListener('click', handler)
   }, [menuOpen])
 
-  // 测量 header 真实高度，写到 :root 的 CSS var，主页 padding-top 会用它 + 24
-  useLayoutEffect(() => {
-    const el = headerRef.current
+  // 监听 sentinel 是否离开视口顶部 → 主题行进入吸顶状态
+  useEffect(() => {
+    const el = sentinelRef.current
     if (!el) return
-    const apply = () => {
-      const h = el.getBoundingClientRect().height
-      document.documentElement.style.setProperty('--home-header-h', `${Math.ceil(h)}px`)
-    }
-    apply()
-    const ro = new ResizeObserver(apply)
-    ro.observe(el)
-    return () => ro.disconnect()
+    const ob = new IntersectionObserver(
+      ([entry]) => {
+        // sentinel 完全滚出（intersectionRatio === 0）= 主题行已经吸顶
+        setStuck(entry.intersectionRatio === 0)
+      },
+      { threshold: [0, 1] },
+    )
+    ob.observe(el)
+    return () => ob.disconnect()
   }, [])
 
   const randomTheme = themes.find((t) => t.kind === 'random')
@@ -461,19 +463,24 @@ function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onRenam
   const customThemes = themes.filter((t) => t.kind === 'custom')
 
   return (
-    <header ref={headerRef} className={`home-header ${isScrolled ? 'is-scrolled' : ''}`}>
-      <div className="home-header-meta">
-        <span>{date.monthDay}</span>
-        <span>{date.weekday}</span>
-        <span className="home-weather">
-          <span className="home-weather-icon" aria-hidden="true">{weather.icon}</span>
-          {weather.desc}
-        </span>
+    <header className="home-header">
+      <div className="home-header-top">
+        <div className="home-header-meta">
+          <span>{date.monthDay}</span>
+          <span>{date.weekday}</span>
+          <span className="home-weather">
+            <span className="home-weather-icon" aria-hidden="true">{weather.icon}</span>
+            {weather.desc}
+          </span>
+        </div>
+        <h1 className="home-title">{copy?.title ?? '我是生活印诗机'}</h1>
+        <p className="home-subtitle">{copy?.subtitle ?? '把日常字母印进诗里'}</p>
       </div>
-      <h1 className="home-title">{copy?.title ?? '我是生活印诗机'}</h1>
-      <p className="home-subtitle">{copy?.subtitle ?? '把日常字母印进诗里'}</p>
 
-      <div className="home-theme-row">
+      {/* 哨兵：放在 sticky 元素正上方，用 IO 检测吸顶时机 */}
+      <div ref={sentinelRef} className="home-theme-sentinel" aria-hidden="true" />
+
+      <div className={`home-theme-row ${stuck ? 'is-stuck' : ''}`}>
         <button
           type="button"
           className="home-theme-picker"
@@ -660,7 +667,6 @@ function CollectionPage({
   const [cropState, setCropState] = useState(null)
   const [completedCrop, setCompletedCrop] = useState(null)
   const [flySave, setFlySave] = useState(null)
-  const [isScrolled, setIsScrolled] = useState(false)
 
   const cropImgRef = useRef(null)
   const imageProcImgRef = useRef(null)
@@ -693,14 +699,6 @@ function CollectionPage({
     document.body.style.overflow = isOpen ? 'hidden' : ''
     return () => { document.body.style.overflow = '' }
   }, [pickerOpen, contextAsset, deleteConfirm, bgRemoval, flySave])
-
-  // 滚动驱动 Header 毛玻璃
-  useEffect(() => {
-    const onScroll = () => setIsScrolled(window.scrollY > 4)
-    onScroll()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [])
 
   useEffect(() => {
     if (bgRemoval?.status !== 'loading') { setElapsed(0); return }
@@ -1051,7 +1049,6 @@ function CollectionPage({
         onCreateTheme={onCreateTheme}
         onRenameTheme={onRenameTheme}
         onDeleteTheme={onDeleteTheme}
-        isScrolled={isScrolled}
         copy={copy}
       />
 

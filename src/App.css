@@ -9,11 +9,11 @@
   margin: 0 auto;
 }
 
-/* 主页（CollectionPage）：顶部为固定 Header 留出空间（高度由 JS 写入 CSS var），加 24px 间距；底部为伪输入框留出 96px */
+/* 主页（CollectionPage）：Header 流式占位，主题筛选行在 sticky 时吸顶；底部为伪输入框留出 96px */
 .page-collection {
   max-width: 960px;
   margin: 0 auto;
-  padding: calc(var(--home-header-h, 200px) + 24px) 24px 96px;
+  padding: 0 24px 96px;
   box-sizing: border-box;
 }
 
@@ -180,6 +180,8 @@ h1 {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
   gap: 12px;
+  /* 主题筛选行吸顶后，与字母网格之间的视觉间距 */
+  margin-top: 24px;
 }
 
 .letter-card {
@@ -1256,42 +1258,22 @@ h1 {
   cursor: default;
 }
 
-/* ── 主页固定 Header ── */
+/* ── 主页 Header：流式占位，整体随页面上滑滚出，主题筛选行吸顶 ── */
 .home-header {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 50;
-  padding: calc(env(safe-area-inset-top, 0px) + 14px) 24px 14px;
-  background: transparent;
-  transition: background 0.18s ease, backdrop-filter 0.18s ease, box-shadow 0.18s ease;
-}
-
-/* 透明蒙版底色：让下面内容稍微可见 */
-.home-header::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(180deg, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0.0) 100%);
-  transition: opacity 0.18s ease;
-}
-
-/* 滚动到下方时：整个 header 变毛玻璃（无描边/阴影） */
-.home-header.is-scrolled {
-  background: rgba(255, 255, 255, 0.55);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
-  backdrop-filter: blur(18px) saturate(180%);
-  box-shadow: none;
-}
-
-.home-header.is-scrolled::before {
-  opacity: 0;
-}
-
-.home-header > * {
   position: relative;
+  z-index: 50;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 14px);
+  background: transparent;
+}
+
+/* 顶部区：日期/标题/副标题，跟随页面滚出 */
+.home-header-top {
+  position: relative;
+}
+
+/* 哨兵：用 IntersectionObserver 判断主题行是否吸顶 */
+.home-theme-sentinel {
+  height: 0;
 }
 
 /* 日期 / 天气一行 */
@@ -1326,19 +1308,31 @@ h1 {
 }
 
 .home-subtitle {
-  margin: 0 0 12px;
+  margin: 0;
   font-size: 13px;
   color: rgba(0, 0, 0, 0.45);
   line-height: 1.4;
 }
 
-/* 主题筛选行：左下拉 + 右创建 */
+/* 主题筛选行：吸顶 + 吸顶后毛玻璃；用负 margin 让背景边到边 */
 .home-theme-row {
-  position: relative;
+  position: sticky;
+  top: 0;
+  z-index: 50;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  margin: 0 -24px;
+  padding: 12px 24px;
+  background: transparent;
+  transition: background 0.18s ease, backdrop-filter 0.18s ease;
+}
+
+.home-theme-row.is-stuck {
+  background: rgba(255, 255, 255, 0.55);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  backdrop-filter: blur(18px) saturate(180%);
 }
 
 .home-theme-picker {
@@ -1377,8 +1371,8 @@ h1 {
 /* 主题下拉气泡 */
 .home-theme-popover {
   position: absolute;
-  top: calc(100% + 8px);
-  left: 0;
+  top: calc(100% - 4px);
+  left: 24px;
   min-width: 180px;
   max-width: 240px;
   z-index: 60;
