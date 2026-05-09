@@ -8,16 +8,16 @@ const LETTERS = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i)
  * 字母 Loading 动画：A→Z 快速切换预设图（每个字母随机一张）
  *
  * Props:
- *   - duration: number  非循环时的总时长（ms），默认 3000
  *   - stepMs: number    单帧切换间隔（ms），默认 70（≈14fps，更顺滑不卡顿）
- *   - loop: boolean     是否循环播放，默认 false
- *   - onDone: () => void  非循环时总时长到达后的回调
- *   - size: 'sm' | 'md' | 'card' | 'lg'  视觉尺寸，默认 'lg'
+ *   - cycles: number    非循环时跑几轮 A→Z 后回调，默认 1
+ *   - loop: boolean     是否无限循环播放，默认 false
+ *   - onDone: () => void  非循环时跑完 cycles 轮后的回调
+ *   - size: 'sm' | 'md' | 'lg'  视觉尺寸，默认 'lg'
  *   - showCaption: boolean  是否在图下方显示当前字母，默认 true
  */
 export default function LetterLoader({
-  duration = 3000,
   stepMs = 70,
+  cycles = 1,
   loop = false,
   onDone,
   size = 'lg',
@@ -49,6 +49,7 @@ export default function LetterLoader({
 
   useEffect(() => {
     const step = Math.max(20, stepMs)
+    const totalFrames = Math.max(1, cycles) * LETTERS.length
     const startedAt = performance.now()
     let raf = 0
     let cancelled = false
@@ -57,16 +58,17 @@ export default function LetterLoader({
     const tick = (now) => {
       if (cancelled) return
       const elapsed = now - startedAt
+      const frame = Math.floor(elapsed / step)
 
       if (loop) {
-        setIndex(Math.floor(elapsed / step) % LETTERS.length)
+        setIndex(frame % LETTERS.length)
         raf = requestAnimationFrame(tick)
         return
       }
 
-      if (elapsed >= duration) {
-        // 总时长到达：停在最后出现的字母位置并回调一次
-        setIndex(Math.floor((duration - 1) / step) % LETTERS.length)
+      if (frame >= totalFrames) {
+        // 跑完指定轮数：停在最后一个字母（Z）并回调一次
+        setIndex(LETTERS.length - 1)
         if (!doneFired) {
           doneFired = true
           onDoneRef.current?.()
@@ -74,13 +76,13 @@ export default function LetterLoader({
         return
       }
 
-      setIndex(Math.floor(elapsed / step) % LETTERS.length)
+      setIndex(frame % LETTERS.length)
       raf = requestAnimationFrame(tick)
     }
 
     raf = requestAnimationFrame(tick)
     return () => { cancelled = true; cancelAnimationFrame(raf) }
-  }, [duration, loop, stepMs])
+  }, [cycles, loop, stepMs])
 
   const { letter, src } = sequenceRef.current[index] || sequenceRef.current[0]
 

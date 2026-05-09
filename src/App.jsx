@@ -1855,7 +1855,7 @@ function App() {
           onTransitionEnd={handleSplashTransitionEnd}
         >
           <LetterLoader
-            duration={3000}
+            cycles={1}
             stepMs={70}
             loop={false}
             showCaption={false}

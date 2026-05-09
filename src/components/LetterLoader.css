@@ -46,7 +46,7 @@
 .letter-loader--lg .letter-loader-frame { width: 88px; height: 88px; }
 .letter-loader--lg .letter-loader-fallback { font-size: 56px; }
 
-/* 全屏开屏遮罩：覆盖整个视口居中显示，纯色无斑点，结束时白场淡出 */
+/* 全屏开屏遮罩：覆盖整个视口居中显示，纯色无斑点 */
 .splash-overlay {
   position: fixed;
   inset: 0;
@@ -56,14 +56,21 @@
   justify-content: center;
   background-color: #f6f6f6;
   opacity: 1;
-  transition: opacity 0.32s ease;
+  transition: opacity 0.45s ease, background-color 0.18s ease;
   animation: splash-fade-in 0.2s ease both;
 }
 
+/* 字母动画跑完一轮 → 整个页面被白场覆盖再缓缓淡出露出主页 */
 .splash-overlay.is-leaving {
+  background-color: #ffffff;
   opacity: 0;
   pointer-events: none;
   animation: none;
+}
+
+.splash-overlay.is-leaving .letter-loader {
+  opacity: 0;
+  transition: opacity 0.12s ease;
 }
 
 @keyframes splash-fade-in {
