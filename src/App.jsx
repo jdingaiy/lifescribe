@@ -1798,6 +1798,7 @@ function PrintPage({ assetsByLetter, onInputChange }) {
   const previewRef = useRef(null) // print-preview-card（内容 scale 用）
   const contentRef = useRef(null)
   const promptInputRef = useRef(null) // 底部展开输入框 textarea
+  const centeredInputRef = useRef(null) // 居中输入框 textarea（空状态）
 
   const currentRatio = RATIO_OPTIONS.find((r) => r.key === canvasRatio) || RATIO_OPTIONS[0]
 
@@ -1932,6 +1933,14 @@ function PrintPage({ assetsByLetter, onInputChange }) {
   }, [animatingPoem, collageLines])
 
   const hasInput = inputText.trim().length > 0
+
+  // 首次进入 Print 页时如果无输入内容，自动聚焦居中输入框
+  useEffect(() => {
+    if (!hasInput && centeredInputRef.current) {
+      // 延迟一帧等页面过渡动画开始后再聚焦，避免移动端键盘弹起打断过渡
+      requestAnimationFrame(() => centeredInputRef.current?.focus())
+    }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // 展开输入框时自动聚焦 textarea
   useEffect(() => {
@@ -2295,6 +2304,7 @@ function PrintPage({ assetsByLetter, onInputChange }) {
             </div>
             <div className="print-input-wrap print-input-centered">
               <textarea
+                ref={centeredInputRef}
                 className="ai-prompt-input"
                 placeholder="请输入"
                 value={aiPrompt}
