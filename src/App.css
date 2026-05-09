@@ -2301,18 +2301,10 @@ h1 {
 }
 
 .app-content.is-revealing {
-  animation: app-content-reveal 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: app-content-reveal 0.8s ease both;
 }
 
 @keyframes app-content-reveal {
-  from {
-    opacity: 0;
-    transform: translateY(30px) scale(0.97);
-    filter: blur(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-    filter: blur(0px);
-  }
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
