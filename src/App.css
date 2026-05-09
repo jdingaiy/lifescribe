@@ -1307,9 +1307,10 @@ h1 {
   line-height: 1.4;
 }
 
-/* 主题筛选行：吸顶 + 圆角毛玻璃浮条
-   关键技巧：page-collection 左右 padding 24px → margin -12 让浮条距屏幕 12px，
-   再用 padding 12 把内部文字位置推回 24px（与标题左右对齐） */
+/* 主题筛选行：sticky 容器，本身不带任何视觉，
+   吸顶状态由内部的两个 .home-theme-pill 各自呈现独立的毛玻璃气泡。
+   关键尺寸：page-collection 左右 padding 24px → row margin -12 让 pill 距屏幕 12px，
+            pill 内 padding-left 12px → 内部文字位置 = 24px（与标题左右对齐） */
 .home-theme-row {
   position: sticky;
   top: 8px;
@@ -1317,18 +1318,28 @@ h1 {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 0;
   margin: 0 -12px;
-  padding: 12px;
-  border-radius: 16px;
+  padding: 12px 0;
   background: transparent;
-  transition: background 0.18s ease, backdrop-filter 0.18s ease, box-shadow 0.18s ease;
 }
 
-/* 吸顶时与底部输入框保持一致：同款毛玻璃 + 边框 + 阴影 */
-.home-theme-row.is-stuck {
+/* 单个气泡：默认透明，吸顶时各自变成半透明胶囊（与底部输入框同款风格）。
+   pill padding-left 12 + row margin-left -12 抵消，让文字精确落在距屏幕 24px 处 */
+.home-theme-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: transparent;
+  border: 1px solid transparent;
+  transition: background 0.18s ease, backdrop-filter 0.18s ease,
+              box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.home-theme-row.is-stuck .home-theme-pill {
   background: rgba(247, 252, 255, 0.80);
-  border: 1px solid #FFF;
+  border-color: #FFF;
   -webkit-backdrop-filter: blur(20px) saturate(180%);
   backdrop-filter: blur(20px) saturate(180%);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.06);
@@ -1355,7 +1366,7 @@ h1 {
   color: rgba(0, 0, 0, 0.4);
 }
 
-/* 与主题选择文字样式完全一致 */
+/* 与主题选择文字样式完全一致；+icon 颜色与下拉箭头一致 */
 .home-theme-create {
   border: none;
   background: transparent;
@@ -1366,6 +1377,13 @@ h1 {
   color: rgba(0, 0, 0, 0.55);
   cursor: pointer;
   line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.home-theme-create svg {
+  color: rgba(0, 0, 0, 0.4);
 }
 
 .home-theme-create:active { opacity: 0.6; }

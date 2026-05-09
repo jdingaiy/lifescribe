@@ -485,20 +485,28 @@ function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onRenam
       <div ref={sentinelRef} className="home-theme-sentinel" aria-hidden="true" />
 
       <div className={`home-theme-row ${stuck ? 'is-stuck' : ''}`}>
-        <button
-          type="button"
-          className="home-theme-picker"
-          onClick={(e) => { e.stopPropagation(); setMenuOpen((v) => !v) }}
-        >
-          <span>{activeTheme?.name || RANDOM_THEME_NAME}</span>
-          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-            <path d="M2 4.5l4 4 4-4" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </button>
+        {/* 吸顶时由 .home-theme-pill 自己呈现两个独立的毛玻璃气泡，并列展示 */}
+        <div className="home-theme-pill">
+          <button
+            type="button"
+            className="home-theme-picker"
+            onClick={(e) => { e.stopPropagation(); setMenuOpen((v) => !v) }}
+          >
+            <span>{activeTheme?.name || RANDOM_THEME_NAME}</span>
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M2 4.5l4 4 4-4" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        </div>
 
-        <button type="button" className="home-theme-create" onClick={onCreateTheme}>
-          + 创建我的主题
-        </button>
+        <div className="home-theme-pill">
+          <button type="button" className="home-theme-create" onClick={onCreateTheme}>
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M6 2v8M2 6h8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+            <span>创建主题</span>
+          </button>
+        </div>
 
         {menuOpen ? (
           <div className="home-theme-popover" onClick={(e) => e.stopPropagation()}>
