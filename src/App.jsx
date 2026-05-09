@@ -4,6 +4,7 @@ import 'react-image-crop/dist/ReactCrop.css'
 import { flushSync } from 'react-dom'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import JSZip from 'jszip'
+import { get as idbGet, set as idbSet } from 'idb-keyval'
 import './App.css'
 import { pickRandomHomeCopy } from './data/homeCopy'
 import LetterLoader from './components/LetterLoader'
@@ -390,27 +391,58 @@ function useWeather() {
   return weather
 }
 
-// ── 自定义主题持久化（仅元数据 + 资源 dataURL；为简化先存 sessionStorage） ──
+// ── 自定义主题持久化（IndexedDB via idb-keyval；图片仍以 dataURL 内嵌） ──
+// 选 IndexedDB 的理由：
+// 1) 容量 ≫ sessionStorage（几 MB → 几百 MB ~ 几 GB），多张高清图也不会爆
+// 2) 跨 tab 共享、刷新/关闭浏览器不会丢
+// 3) 未来打包成 App（Capacitor / Tauri）时 WebView 直接复用同一套 API
 const CUSTOM_THEMES_KEY = 'custom_themes_v1'
 
-function loadCustomThemes() {
+async function loadCustomThemes() {
   try {
-    const raw = sessionStorage.getItem(CUSTOM_THEMES_KEY)
-    if (!raw) return []
-    const parsed = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return []
-    return parsed.map((t) => ({ ...t, assets: t.assets || createEmptyAssets() }))
-  } catch {
+    const fromIdb = await idbGet(CUSTOM_THEMES_KEY)
+    if (Array.isArray(fromIdb)) {
+      return fromIdb.map((t) => ({ ...t, assets: t.assets || createEmptyAssets() }))
+    }
+    // 一次性兼容老版本：把残留在 sessionStorage 里的数据迁移到 IndexedDB
+    if (typeof sessionStorage !== 'undefined') {
+      const legacy = sessionStorage.getItem(CUSTOM_THEMES_KEY)
+      if (legacy) {
+        try {
+          const parsed = JSON.parse(legacy)
+          if (Array.isArray(parsed)) {
+            const normalized = parsed.map((t) => ({ ...t, assets: t.assets || createEmptyAssets() }))
+            await idbSet(CUSTOM_THEMES_KEY, normalized)
+            sessionStorage.removeItem(CUSTOM_THEMES_KEY)
+            return normalized
+          }
+        } catch { /* ignore parse error */ }
+      }
+    }
+    return []
+  } catch (e) {
+    console.warn('[customThemes] load failed:', e)
     return []
   }
 }
 
-function saveCustomThemes(themes) {
+async function saveCustomThemes(themes) {
   try {
-    sessionStorage.setItem(CUSTOM_THEMES_KEY, JSON.stringify(themes))
-  } catch {
-    // 忽略 quota 错误
+    await idbSet(CUSTOM_THEMES_KEY, themes)
+  } catch (e) {
+    // IndexedDB 几乎不会爆配额，但保险起见仍兜底
+    console.warn('[customThemes] save failed:', e)
   }
+}
+
+// 调试用：开发模式下打印一次本地存储占用，便于观察实际开销
+async function logStorageUsage() {
+  if (typeof navigator === 'undefined' || !navigator.storage?.estimate) return
+  try {
+    const { usage = 0, quota = 0 } = await navigator.storage.estimate()
+    const mb = (n) => (n / 1024 / 1024).toFixed(1)
+    console.info(`[storage] 本地已用 ${mb(usage)} MB / 上限约 ${mb(quota)} MB`)
+  } catch { /* noop */ }
 }
 
 // 内联铅笔图标（编辑主题名）
@@ -1858,7 +1890,9 @@ function App() {
     return data
   }, [])
 
-  const [customThemes, setCustomThemes] = useState(() => loadCustomThemes())
+  // 异步水合：初始用空数组占位，挂载后从 IndexedDB 拉取真实数据
+  const [customThemes, setCustomThemes] = useState([])
+  const [themesHydrated, setThemesHydrated] = useState(false)
   const [activeThemeId, setActiveThemeId] = useState(RANDOM_THEME_ID)
 
   // 主页文案：进入应用时随机抽一组（标题 / 副标题 / 输入框引导语）
@@ -1876,8 +1910,23 @@ function App() {
   const [themeNameModal, setThemeNameModal] = useState(null) // { mode:'create'|'edit', id?, initialName }
   const [deleteThemeModal, setDeleteThemeModal] = useState(null) // { id, name }
 
-  // 持久化自定义主题（dataURL 较大，先用 sessionStorage 简单兜底）
-  useEffect(() => { saveCustomThemes(customThemes) }, [customThemes])
+  // 挂载时从 IndexedDB 异步水合自定义主题（含从 sessionStorage 一次性迁移）
+  useEffect(() => {
+    let alive = true
+    loadCustomThemes().then((list) => {
+      if (!alive) return
+      if (list.length) setCustomThemes(list)
+      setThemesHydrated(true)
+      if (import.meta.env?.DEV) logStorageUsage()
+    })
+    return () => { alive = false }
+  }, [])
+
+  // 仅在水合完成之后才持久化，避免初始空数组覆盖真实数据
+  useEffect(() => {
+    if (!themesHydrated) return
+    saveCustomThemes(customThemes)
+  }, [customThemes, themesHydrated])
 
   // 主题列表（含 kind 字段）：随机 / 预设 / 自定义
   const themes = useMemo(() => [
