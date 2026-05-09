@@ -2040,7 +2040,7 @@ h1 {
   font-family: inherit;
   font-size: 15px;
   font-weight: normal;
-  color: rgba(0, 0, 0, 0.89);
+  color: rgba(0, 0, 0, 0.8);
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -2050,7 +2050,7 @@ h1 {
 
 .home-theme-picker svg {
   margin-top: 1px;
-  color: rgba(0, 0, 0, 0.89);
+  color: rgba(0, 0, 0, 0.8);
 }
 
 /* 与主题选择文字样式完全一致；+icon 颜色与下拉箭头一致 */
@@ -2061,7 +2061,7 @@ h1 {
   font-family: inherit;
   font-size: 15px;
   font-weight: normal;
-  color: rgba(0, 0, 0, 0.89);
+  color: rgba(0, 0, 0, 0.8);
   cursor: pointer;
   line-height: 1;
   display: inline-flex;
