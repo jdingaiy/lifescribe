@@ -6,6 +6,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-
 import JSZip from 'jszip'
 import { get as idbGet, set as idbSet } from 'idb-keyval'
 import './App.css'
+import { removeBackgroundService, isAbortError } from './services/removeBackgroundService'
 import { pickRandomHomeCopy } from './data/homeCopy'
 import LetterLoader from './components/LetterLoader'
 import iconArrowLeft from './assets/Arrow left.svg'
@@ -85,47 +86,6 @@ function readFileAsDataURL(file) {
     reader.onerror = reject
     reader.readAsDataURL(file)
   })
-}
-
-// 自动裁切透明边缘，返回紧贴主体的 blob
-async function autoCropTransparent(blob) {
-  const url = URL.createObjectURL(blob)
-  try {
-    const img = await loadImage(url)
-    const canvas = document.createElement('canvas')
-    canvas.width = img.naturalWidth
-    canvas.height = img.naturalHeight
-    const ctx = canvas.getContext('2d')
-    ctx.drawImage(img, 0, 0)
-
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
-    const { data, width, height } = imageData
-    let minX = width, maxX = 0, minY = height, maxY = 0
-
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        if (data[(y * width + x) * 4 + 3] > 8) {
-          if (x < minX) minX = x
-          if (x > maxX) maxX = x
-          if (y < minY) minY = y
-          if (y > maxY) maxY = y
-        }
-      }
-    }
-
-    if (minX > maxX || minY > maxY) return blob
-
-    const cropW = maxX - minX + 1
-    const cropH = maxY - minY + 1
-    const out = document.createElement('canvas')
-    out.width = cropW
-    out.height = cropH
-    out.getContext('2d').drawImage(canvas, minX, minY, cropW, cropH, 0, 0, cropW, cropH)
-
-    return new Promise((resolve) => out.toBlob(resolve, 'image/png'))
-  } finally {
-    URL.revokeObjectURL(url)
-  }
 }
 
 function loadImage(src) {
@@ -721,7 +681,8 @@ function CollectionPage({
   const cropImgRef = useRef(null)
   const imageProcImgRef = useRef(null)
   const bgRemovalJobRef = useRef(0)
-  const bgRemovalWorkerRef = useRef(null)
+  // 用 AbortController 取消去背景请求；service 内部决定如何响应（Web=terminate worker / 原生=plugin abort）
+  const bgRemovalAbortRef = useRef(null)
 
   const uploadInputRef = useRef(null)
   const cameraInputRef = useRef(null)
@@ -741,8 +702,8 @@ function CollectionPage({
   }, [activeThemeId])
 
   useEffect(() => () => {
-    bgRemovalWorkerRef.current?.terminate()
-    bgRemovalWorkerRef.current = null
+    bgRemovalAbortRef.current?.abort()
+    bgRemovalAbortRef.current = null
   }, [])
 
   // 卸载时清掉滑动指示器的隐藏定时器
@@ -956,8 +917,8 @@ function CollectionPage({
 
   const handleCloseImageFlow = () => {
     bgRemovalJobRef.current += 1
-    bgRemovalWorkerRef.current?.terminate()
-    bgRemovalWorkerRef.current = null
+    bgRemovalAbortRef.current?.abort()
+    bgRemovalAbortRef.current = null
     if (bgRemoval?.status === 'done' && bgRemoval.processedUrl?.startsWith('blob:')) {
       URL.revokeObjectURL(bgRemoval.processedUrl)
     }
@@ -974,8 +935,8 @@ function CollectionPage({
   const handleCancelRemoveBg = () => {
     if (!bgRemoval || bgRemoval.status !== 'loading') return
     bgRemovalJobRef.current += 1
-    bgRemovalWorkerRef.current?.terminate()
-    bgRemovalWorkerRef.current = null
+    bgRemovalAbortRef.current?.abort()
+    bgRemovalAbortRef.current = null
     flushSync(() => {
       setBgRemoval((prev) => ({ ...prev, status: 'preview' }))
     })
@@ -1175,60 +1136,32 @@ function CollectionPage({
 
   const handleRemoveBg = async () => {
     if (!bgRemoval || bgRemoval.status !== 'preview') return
-    const { letter, dataUrl, queue } = bgRemoval
+    const { dataUrl } = bgRemoval
     const jobId = bgRemovalJobRef.current + 1
     bgRemovalJobRef.current = jobId
+
+    // 先打断上一个未完成的请求，再起新的
+    bgRemovalAbortRef.current?.abort()
+    const abort = new AbortController()
+    bgRemovalAbortRef.current = abort
+
     setBgRemoval((prev) => ({ ...prev, status: 'loading' }))
     try {
-      bgRemovalWorkerRef.current?.terminate()
-      const worker = new Worker(new URL('./bgRemoval.worker.js', import.meta.url), { type: 'module' })
-      bgRemovalWorkerRef.current = worker
       const blob = dataUrlToBlob(dataUrl)
-      const resultBlob = await new Promise((resolve, reject) => {
-        worker.onmessage = (event) => {
-          const data = event.data || {}
-          // 进度消息只用于诊断，不阻塞流程
-          if (data.type === 'progress') {
-            console.log('[bg-removal] progress:', data.key, data.current, '/', data.total)
-            return
-          }
-          // 兼容旧消息格式 + 新的 type:'result' 格式
-          const { ok, blob: outputBlob, error, stack } = data
-          if (ok) {
-            resolve(outputBlob)
-          } else {
-            const err = new Error(error || 'Background removal failed')
-            if (stack) err.stack = stack
-            reject(err)
-          }
-        }
-        worker.onerror = (e) => {
-          // worker 自身解析/加载错误（脚本错、import 失败等）
-          reject(new Error(e?.message || 'Worker initialization error'))
-        }
-        worker.postMessage({
-          blob,
-          config: {
-            // 强制 CPU(wasm) 后端，绕开安卓 WebGPU 探测崩
-            device: 'cpu',
-            // 量化版模型，约 6MB，对移动端更友好
-            model: 'isnet_quint8',
-            output: { format: 'image/png', quality: 1, type: 'foreground' },
-          },
-        })
+      const processedBlob = await removeBackgroundService.run(blob, {
+        signal: abort.signal,
+        onProgress: (key, current, total) => {
+          console.log('[bg-removal] progress:', key, current, '/', total)
+        },
       })
-      if (bgRemovalWorkerRef.current === worker) {
-        worker.terminate()
-        bgRemovalWorkerRef.current = null
-      }
       if (jobId !== bgRemovalJobRef.current) return
-      const croppedBlob = await autoCropTransparent(resultBlob)
-      if (jobId !== bgRemovalJobRef.current) return
-      const processedUrl = URL.createObjectURL(croppedBlob)
+      if (bgRemovalAbortRef.current === abort) bgRemovalAbortRef.current = null
+      const processedUrl = URL.createObjectURL(processedBlob)
       setBgRemoval((prev) => prev ? { ...prev, status: 'done', processedUrl } : prev)
     } catch (err) {
-      bgRemovalWorkerRef.current?.terminate()
-      bgRemovalWorkerRef.current = null
+      if (bgRemovalAbortRef.current === abort) bgRemovalAbortRef.current = null
+      // 用户主动取消（关闭流程 / 点击取消按钮）：UI 已被 cancel handler 处理，吞掉
+      if (isAbortError(err)) return
       if (jobId !== bgRemovalJobRef.current) return
       const message = err instanceof Error ? err.message : String(err)
       console.error('[bg-removal] failed:', message, err)
