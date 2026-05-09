@@ -2031,6 +2031,7 @@ h1 {
    pill padding-left 12 + row margin-left -4 → 文字精确落在距屏幕 16px 处 */
 /* 默认态即呈现毛玻璃胶囊（吸不吸顶都一样），与打印页输入框风格统一 */
 .home-theme-pill {
+  position: relative;
   display: inline-flex;
   align-items: center;
   height: 44px;
@@ -2038,12 +2039,22 @@ h1 {
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.6);
   border: 1px solid color(display-p3 1 1 1 / 0.6);
+  background: transparent;
+  box-shadow: 0 4px 28px 0 rgba(0, 0, 0, 0.06);
+  box-shadow: 0 4px 28px 0 color(display-p3 0 0 0 / 0.06);
+}
+
+/* 用伪元素承载 backdrop-filter，避免创建 compositing 层影响子级 popover */
+.home-theme-pill::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
   background: rgba(255, 255, 255, 0.55);
   background: color(display-p3 1 1 1 / 0.55);
   -webkit-backdrop-filter: blur(40px) saturate(1.8);
   backdrop-filter: blur(40px) saturate(1.8);
-  box-shadow: 0 4px 28px 0 rgba(0, 0, 0, 0.06);
-  box-shadow: 0 4px 28px 0 color(display-p3 0 0 0 / 0.06);
 }
 
 /* 主题选择按钮：字体与底部输入框 placeholder 一致（15 / 0.4 / normal） */
