@@ -1046,26 +1046,36 @@ function CollectionPage({
   }
 
   // ── 左右滑动切换主题 ─────────────────────────────────────────
-  // 右滑 → 自定义主题序列（无自定义则触发创建）；左滑 → 预设主题序列
+  // 把主题排成一条环形序列：[...customs, random, ...presets]
+  //   右滑（swipe-right）→ 沿序列往左移一格（custom 方向）
+  //   左滑（swipe-left）  → 沿序列往右移一格（preset 方向）
+  // random 位于中间，左右滑都能循环经过；越界时绕回另一端
+  // 特殊：尚无任何自定义主题时，右滑直接触发"创建我的主题"
   const overlayActive = pickerOpen || !!contextAsset || !!deleteConfirm || !!bgRemoval || !!flySave
 
   const handleSwipe = useCallback((dir) => {
-    if (dir === 'right') {
-      const customs = themes.filter((t) => t.kind === 'custom')
-      if (customs.length === 0) {
-        onCreateTheme()
-        return
-      }
-      const idx = customs.findIndex((t) => t.id === activeThemeId)
-      const next = idx === -1 ? customs[0] : customs[(idx + 1) % customs.length]
-      setActiveThemeId(next.id)
-    } else if (dir === 'left') {
-      const presets = themes.filter((t) => t.kind === 'preset')
-      if (presets.length === 0) return
-      const idx = presets.findIndex((t) => t.id === activeThemeId)
-      const next = idx === -1 ? presets[0] : presets[(idx + 1) % presets.length]
-      setActiveThemeId(next.id)
+    const customs = themes.filter((t) => t.kind === 'custom')
+
+    // 没有任何自定义主题时，右滑直接触发创建流程
+    if (dir === 'right' && customs.length === 0) {
+      onCreateTheme()
+      return
     }
+
+    const presets = themes.filter((t) => t.kind === 'preset')
+    const random = themes.find((t) => t.kind === 'random')
+    const linear = [...customs, ...(random ? [random] : []), ...presets]
+    if (linear.length === 0) return
+
+    const idx = linear.findIndex((t) => t.id === activeThemeId)
+    const cur = idx === -1 ? linear.findIndex((t) => t.kind === 'random') : idx
+    const safeCur = cur === -1 ? 0 : cur
+
+    const len = linear.length
+    const nextIdx = dir === 'right'
+      ? (safeCur - 1 + len) % len  // 往 custom 方向（序列左侧）
+      : (safeCur + 1) % len         // 往 preset 方向（序列右侧）
+    setActiveThemeId(linear[nextIdx].id)
   }, [themes, activeThemeId, setActiveThemeId, onCreateTheme])
 
   const handleTouchStart = (e) => {
