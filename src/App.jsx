@@ -438,11 +438,11 @@ function PencilIcon(props) {
 // ── 顶部 Header ──
 function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onRenameTheme, onDeleteTheme, copy }) {
   const [menuOpen, setMenuOpen] = useState(false)
-  const [stuck, setStuck] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
   const date = useTodayDate()
   const weather = useWeather()
   const activeTheme = themes.find((t) => t.id === activeThemeId) || themes[0]
-  const sentinelRef = useRef(null)
+  const stickyRef = useRef(null)
 
   // 点击外部关闭菜单
   useEffect(() => {
@@ -456,20 +456,11 @@ function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onRenam
     return () => document.removeEventListener('click', handler)
   }, [menuOpen])
 
-  // 监听 sentinel 是否离开视口顶部 → 主题行进入吸顶状态
-  // 注意：sentinel 高度为 0，intersectionRatio 永远是 0，必须用 isIntersecting 判断
+  // 监听页面滚动：内容滚到与顶栏重叠时显示背景模糊
   useEffect(() => {
-    const el = sentinelRef.current
-    if (!el) return
-    const ob = new IntersectionObserver(
-      ([entry]) => {
-        // sentinel 在视口内 = 还没吸顶；完全离开视口 = 主题行已吸顶
-        setStuck(!entry.isIntersecting)
-      },
-      { threshold: 0 },
-    )
-    ob.observe(el)
-    return () => ob.disconnect()
+    const onScroll = () => setScrolled(window.scrollY > 0)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
   const randomTheme = themes.find((t) => t.kind === 'random')
@@ -477,7 +468,7 @@ function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onRenam
   const customThemes = themes.filter((t) => t.kind === 'custom')
 
   return (
-    <div className="home-header-sticky">
+    <div ref={stickyRef} className={`home-header-sticky${scrolled ? ' header-scrolled' : ''}`}>
       <header className="home-header-top">
         <div className="home-header-meta">
           <span>{date.monthDay}</span>
