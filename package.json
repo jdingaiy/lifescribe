@@ -12,10 +12,11 @@
   },
   "dependencies": {
     "@imgly/background-removal": "^1.7.0",
-    "express": "^5.1.0",
+    "idb-keyval": "^6.2.2",
     "jszip": "^3.10.1",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
+    "react-image-crop": "^11.0.10",
     "react-router-dom": "^7.14.2"
   },
   "devDependencies": {

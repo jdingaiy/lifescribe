@@ -1,0 +1,79 @@
+.letter-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  user-select: none;
+}
+
+.letter-loader-frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.letter-loader-image {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  display: block;
+  -webkit-user-drag: none;
+}
+
+.letter-loader-fallback {
+  font-weight: 700;
+  color: rgba(0, 0, 0, 0.6);
+}
+
+.letter-loader-caption {
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.45);
+  letter-spacing: 6px;
+  padding-left: 6px; /* 让字距视觉居中 */
+}
+
+/* 三档尺寸：sm 用于按钮内、md 用于行内、lg 用于全屏 splash */
+.letter-loader--sm .letter-loader-frame { width: 48px;  height: 48px; }
+.letter-loader--sm .letter-loader-fallback { font-size: 28px; }
+.letter-loader--sm .letter-loader-caption { font-size: 11px; letter-spacing: 4px; }
+
+.letter-loader--md .letter-loader-frame { width: 96px;  height: 96px; }
+.letter-loader--md .letter-loader-fallback { font-size: 56px; }
+
+/* lg 与主页字母卡片 (letter-card) 同尺寸：88×88 */
+.letter-loader--lg .letter-loader-frame { width: 88px; height: 88px; }
+.letter-loader--lg .letter-loader-fallback { font-size: 56px; }
+
+/* 全屏开屏遮罩：覆盖整个视口居中显示，纯色无斑点 */
+.splash-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #f6f6f6;
+  opacity: 1;
+  transition: opacity 0.7s ease, background-color 0.18s ease;
+  animation: splash-fade-in 0.2s ease both;
+}
+
+/* 字母动画跑完一轮 → 整个页面被白场覆盖再缓缓淡出露出主页 */
+.splash-overlay.is-leaving {
+  background-color: #ffffff;
+  opacity: 0;
+  pointer-events: none;
+  animation: none;
+}
+
+.splash-overlay.is-leaving .letter-loader {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+@keyframes splash-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
