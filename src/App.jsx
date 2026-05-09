@@ -663,6 +663,7 @@ function CollectionPage({
   const [closingRowLastLetter, setClosingRowLastLetter] = useState('')
   const [pickerOpen, setPickerOpen] = useState(false)
   const [sheetClosing, setSheetClosing] = useState(false)
+  const [swipeIndicatorVisible, setSwipeIndicatorVisible] = useState(false)
 
   const [contextAsset, setContextAsset] = useState(null)
   const [deleteConfirm, setDeleteConfirm] = useState(null)
@@ -684,6 +685,7 @@ function CollectionPage({
   const prevActiveLetterRef = useRef('')
   const prevAssetCountRef = useRef(0)
   const swipeRef = useRef(null)
+  const swipeHideTimerRef = useRef(null)
 
   // 切换主题时收起任何展开面板与状态
   useEffect(() => {
@@ -696,6 +698,27 @@ function CollectionPage({
   useEffect(() => () => {
     bgRemovalWorkerRef.current?.terminate()
     bgRemovalWorkerRef.current = null
+  }, [])
+
+  // 卸载时清掉滑动指示器的隐藏定时器
+  useEffect(() => () => {
+    if (swipeHideTimerRef.current) clearTimeout(swipeHideTimerRef.current)
+  }, [])
+
+  const showSwipeIndicator = useCallback(() => {
+    if (swipeHideTimerRef.current) {
+      clearTimeout(swipeHideTimerRef.current)
+      swipeHideTimerRef.current = null
+    }
+    setSwipeIndicatorVisible(true)
+  }, [])
+
+  const scheduleHideSwipeIndicator = useCallback((delay = 700) => {
+    if (swipeHideTimerRef.current) clearTimeout(swipeHideTimerRef.current)
+    swipeHideTimerRef.current = setTimeout(() => {
+      setSwipeIndicatorVisible(false)
+      swipeHideTimerRef.current = null
+    }, delay)
   }, [])
 
   // 弹层打开时禁止页面滚动
@@ -1046,37 +1069,42 @@ function CollectionPage({
   }
 
   // ── 左右滑动切换主题 ─────────────────────────────────────────
-  // 把主题排成一条环形序列：[...customs, random, ...presets]
-  //   右滑（swipe-right）→ 沿序列往左移一格（custom 方向）
-  //   左滑（swipe-left）  → 沿序列往右移一格（preset 方向）
+  // 把主题排成一条线性序列：[...presets, random, ...customs]
+  //   右滑（swipe-right）→ 沿序列往左移一格（preset 方向）
+  //   左滑（swipe-left）  → 沿序列往右移一格（custom 方向）
   // random 位于中间，左右滑都能循环经过；越界时绕回另一端
-  // 特殊：尚无任何自定义主题时，右滑直接触发"创建我的主题"
+  // 特殊：尚无任何自定义主题时，左滑直接触发"创建我的主题"
   const overlayActive = pickerOpen || !!contextAsset || !!deleteConfirm || !!bgRemoval || !!flySave
+
+  // 提取主题序列（indicator 与 swipe 共用）
+  const themeLinear = useMemo(() => {
+    const customs = themes.filter((t) => t.kind === 'custom')
+    const presets = themes.filter((t) => t.kind === 'preset')
+    const random = themes.find((t) => t.kind === 'random')
+    return [...presets, ...(random ? [random] : []), ...customs]
+  }, [themes])
 
   const handleSwipe = useCallback((dir) => {
     const customs = themes.filter((t) => t.kind === 'custom')
 
-    // 没有任何自定义主题时，右滑直接触发创建流程
-    if (dir === 'right' && customs.length === 0) {
+    // 没有任何自定义主题时，左滑直接触发创建流程
+    if (dir === 'left' && customs.length === 0) {
       onCreateTheme()
       return
     }
 
-    const presets = themes.filter((t) => t.kind === 'preset')
-    const random = themes.find((t) => t.kind === 'random')
-    const linear = [...customs, ...(random ? [random] : []), ...presets]
-    if (linear.length === 0) return
+    if (themeLinear.length === 0) return
 
-    const idx = linear.findIndex((t) => t.id === activeThemeId)
-    const cur = idx === -1 ? linear.findIndex((t) => t.kind === 'random') : idx
-    const safeCur = cur === -1 ? 0 : cur
+    const idx = themeLinear.findIndex((t) => t.id === activeThemeId)
+    const fallback = themeLinear.findIndex((t) => t.kind === 'random')
+    const cur = idx === -1 ? (fallback === -1 ? 0 : fallback) : idx
 
-    const len = linear.length
+    const len = themeLinear.length
     const nextIdx = dir === 'right'
-      ? (safeCur - 1 + len) % len  // 往 custom 方向（序列左侧）
-      : (safeCur + 1) % len         // 往 preset 方向（序列右侧）
-    setActiveThemeId(linear[nextIdx].id)
-  }, [themes, activeThemeId, setActiveThemeId, onCreateTheme])
+      ? (cur - 1 + len) % len  // 往 preset 方向（序列左侧）
+      : (cur + 1) % len         // 往 custom 方向（序列右侧）
+    setActiveThemeId(themeLinear[nextIdx].id)
+  }, [themes, themeLinear, activeThemeId, setActiveThemeId, onCreateTheme])
 
   const handleTouchStart = (e) => {
     if (overlayActive) { swipeRef.current = null; return }
@@ -1085,27 +1113,45 @@ function CollectionPage({
     swipeRef.current = { x: t.clientX, y: t.clientY, t: Date.now() }
   }
 
+  // 触摸移动到一定横向距离时显示底部主题导航指示器
+  const handleTouchMove = (e) => {
+    const start = swipeRef.current
+    if (!start) return
+    const t = e.touches[0]
+    if (!t) return
+    const dx = t.clientX - start.x
+    const dy = t.clientY - start.y
+    if (Math.abs(dx) > 24 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      showSwipeIndicator()
+    }
+  }
+
   const handleTouchEnd = (e) => {
     const start = swipeRef.current
     swipeRef.current = null
-    if (!start) return
+    if (!start) { scheduleHideSwipeIndicator(300); return }
     const t = e.changedTouches[0]
-    if (!t) return
+    if (!t) { scheduleHideSwipeIndicator(300); return }
     const dx = t.clientX - start.x
     const dy = t.clientY - start.y
     const dt = Date.now() - start.t
     const absDx = Math.abs(dx)
     const absDy = Math.abs(dy)
-    if (dt > 600) return            // 太慢，不算 swipe
-    if (absDx < 60) return          // 距离太短，避免和点击冲突
-    if (absDx < absDy * 1.5) return // 不够横向，避免和滚动冲突
-    handleSwipe(dx > 0 ? 'right' : 'left')
+    const isHSwipe = dt <= 600 && absDx >= 60 && absDx >= absDy * 1.5
+    if (isHSwipe) {
+      handleSwipe(dx > 0 ? 'right' : 'left')
+      showSwipeIndicator()
+      scheduleHideSwipeIndicator(800)
+    } else {
+      scheduleHideSwipeIndicator(300)
+    }
   }
 
   return (
     <main
       className="page page-collection"
       onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
     >
       <HomeHeader
@@ -1420,6 +1466,22 @@ function CollectionPage({
             '--fly-end-h': `${flySave.target.height}px`,
           }}
         />
+      ) : null}
+
+      {/* 滑动主题时浮现的底部导航指示器：半透明深色 capsule + 毛玻璃，
+          以一行小点呈现主题序列位置，当前主题对应的点会拉长为高亮胶囊 */}
+      {themeLinear.length > 1 ? (
+        <div
+          className={`swipe-indicator ${swipeIndicatorVisible ? 'is-visible' : ''}`}
+          aria-hidden="true"
+        >
+          {themeLinear.map((t) => (
+            <span
+              key={t.id}
+              className={`swipe-indicator-dot ${t.id === activeThemeId ? 'is-active' : ''}`}
+            />
+          ))}
+        </div>
       ) : null}
     </main>
   )
