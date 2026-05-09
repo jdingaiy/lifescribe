@@ -1493,3 +1493,22 @@ h1 {
 .home-input-placeholder {
   color: rgba(0, 0, 0, 0.4);
 }
+
+/* ── 开屏 splash 期间的主页内容容器：先隐藏，splash 离开时整页淡入 ── */
+.app-content {
+  opacity: 1;
+}
+
+.app-content.is-pre-splash {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.app-content.is-revealing {
+  animation: app-content-reveal 0.7s ease both;
+}
+
+@keyframes app-content-reveal {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}

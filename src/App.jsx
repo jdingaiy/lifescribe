@@ -1805,49 +1805,58 @@ function App() {
     setDeleteThemeModal(null)
   }, [deleteThemeModal])
 
+  // 主页内容容器的状态：splash 还没结束 → 隐藏；splash 离开中 → 整页淡入；splash 卸载完 → 正常
+  const contentClassName = !bootLoading
+    ? 'app-content'
+    : splashLeaving
+      ? 'app-content is-revealing'
+      : 'app-content is-pre-splash'
+
   return (
     <div className="app-shell">
-      <Routes>
-        <Route
-          path="/"
-          element={
-            <CollectionPage
-              themes={themes}
-              activeThemeId={activeThemeId}
-              setActiveThemeId={setActiveThemeId}
-              assetsByLetter={assetsByLetter}
-              setAssetsByLetter={setAssetsByLetter}
-              onCreateTheme={handleCreateTheme}
-              onRenameTheme={handleRenameTheme}
-              onDeleteTheme={handleRequestDeleteTheme}
-              copy={homeCopy}
-            />
-          }
-        />
-        <Route
-          path="/print"
-          element={<PrintPage assetsByLetter={assetsByLetter} />}
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-      <HomeBottomInput placeholder={homeCopy?.placeholder} />
+      <div className={contentClassName}>
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <CollectionPage
+                themes={themes}
+                activeThemeId={activeThemeId}
+                setActiveThemeId={setActiveThemeId}
+                assetsByLetter={assetsByLetter}
+                setAssetsByLetter={setAssetsByLetter}
+                onCreateTheme={handleCreateTheme}
+                onRenameTheme={handleRenameTheme}
+                onDeleteTheme={handleRequestDeleteTheme}
+                copy={homeCopy}
+              />
+            }
+          />
+          <Route
+            path="/print"
+            element={<PrintPage assetsByLetter={assetsByLetter} />}
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+        <HomeBottomInput placeholder={homeCopy?.placeholder} />
 
-      {themeNameModal ? (
-        <ThemeNameModal
-          mode={themeNameModal.mode}
-          initialName={themeNameModal.initialName}
-          onClose={() => setThemeNameModal(null)}
-          onSubmit={handleSubmitThemeName}
-        />
-      ) : null}
+        {themeNameModal ? (
+          <ThemeNameModal
+            mode={themeNameModal.mode}
+            initialName={themeNameModal.initialName}
+            onClose={() => setThemeNameModal(null)}
+            onSubmit={handleSubmitThemeName}
+          />
+        ) : null}
 
-      {deleteThemeModal ? (
-        <DeleteThemeModal
-          themeName={deleteThemeModal.name}
-          onClose={() => setDeleteThemeModal(null)}
-          onConfirm={handleConfirmDeleteTheme}
-        />
-      ) : null}
+        {deleteThemeModal ? (
+          <DeleteThemeModal
+            themeName={deleteThemeModal.name}
+            onClose={() => setDeleteThemeModal(null)}
+            onConfirm={handleConfirmDeleteTheme}
+          />
+        ) : null}
+      </div>
 
       {bootLoading ? (
         <div
@@ -1856,7 +1865,7 @@ function App() {
         >
           <LetterLoader
             cycles={1}
-            stepMs={70}
+            totalDuration={2400}
             loop={false}
             showCaption={false}
             onDone={handleBootDone}
