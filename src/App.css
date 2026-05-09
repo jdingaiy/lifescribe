@@ -1354,33 +1354,27 @@ h1 {
 
 /* 单个气泡：默认透明，吸顶时各自变成半透明胶囊（与底部输入框同款风格）。
    pill padding-left 12 + row margin-left -4 → 文字精确落在距屏幕 16px 处 */
+/* 默认态即呈现毛玻璃胶囊（吸不吸顶都一样），与底部伪输入框风格统一 */
 .home-theme-pill {
   display: inline-flex;
   align-items: center;
   padding: 10px 12px;
   border-radius: 999px;
-  background: transparent;
-  border: 1px solid transparent;
-  transition: background 0.18s ease, backdrop-filter 0.18s ease,
-              border-color 0.18s ease;
-}
-
-.home-theme-row.is-stuck .home-theme-pill {
   background: rgba(247, 252, 255, 0.80);
-  border-color: #FFF;
+  border: 1px solid #FFF;
   -webkit-backdrop-filter: blur(20px) saturate(180%);
   backdrop-filter: blur(20px) saturate(180%);
 }
 
-/* 主题选择按钮：去加粗、与"创建主题"按钮统一，整体灰一些以更克制 */
+/* 主题选择按钮：字体与底部输入框 placeholder 一致（15 / 0.4 / normal） */
 .home-theme-picker {
   border: none;
   background: transparent;
   padding: 0;
   font-family: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  color: rgba(0, 0, 0, 0.55);
+  font-size: 15px;
+  font-weight: normal;
+  color: rgba(0, 0, 0, 0.4);
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1399,9 +1393,9 @@ h1 {
   background: transparent;
   padding: 0;
   font-family: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  color: rgba(0, 0, 0, 0.55);
+  font-size: 15px;
+  font-weight: normal;
+  color: rgba(0, 0, 0, 0.4);
   cursor: pointer;
   line-height: 1;
   display: inline-flex;
