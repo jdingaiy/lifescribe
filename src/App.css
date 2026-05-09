@@ -13,7 +13,7 @@
 .page-collection {
   max-width: 960px;
   margin: 0 auto;
-  padding: 0 24px 96px;
+  padding: 0 16px 96px;
   box-sizing: border-box;
 }
 
@@ -1287,7 +1287,7 @@ h1 {
 /* ── 主页顶部区（日期/标题/副标题）：跟随页面正常滚出 ── */
 .home-header-top {
   position: relative;
-  padding-top: calc(env(safe-area-inset-top, 0px) + 14px);
+  padding-top: calc(env(safe-area-inset-top, 0px) + 16px);
 }
 
 /* 哨兵：用 IntersectionObserver 判断主题行是否吸顶 */
@@ -1335,8 +1335,8 @@ h1 {
 
 /* 主题筛选行：sticky 容器，本身不带任何视觉，
    吸顶状态由内部的两个 .home-theme-pill 各自呈现独立的毛玻璃气泡。
-   关键尺寸：page-collection 左右 padding 24px → row margin -12 让 pill 距屏幕 12px，
-            pill 内 padding-left 12px → 内部文字位置 = 24px（与标题左右对齐） */
+   关键尺寸：page-collection 左右 padding 16px → row margin -4 让 pill 距屏幕 12px（保持轻浮感），
+            pill 内 padding-left 12px → 内部文字位置 = 16px（与标题/副标题左右对齐） */
 .home-theme-row {
   position: sticky;
   top: 8px;
@@ -1345,7 +1345,7 @@ h1 {
   align-items: center;
   justify-content: space-between;
   gap: 0;
-  margin: 0 -12px;
+  margin: 0 -4px;
   /* 胶囊 padding 加大后，row 自身上下 padding 同步缩小，
      保持整个主题筛选行的总高度与字母表起始位置不变 */
   padding: 8px 0;
@@ -1353,7 +1353,7 @@ h1 {
 }
 
 /* 单个气泡：默认透明，吸顶时各自变成半透明胶囊（与底部输入框同款风格）。
-   pill padding-left 12 + row margin-left -12 抵消，让文字精确落在距屏幕 24px 处 */
+   pill padding-left 12 + row margin-left -4 → 文字精确落在距屏幕 16px 处 */
 .home-theme-pill {
   display: inline-flex;
   align-items: center;
