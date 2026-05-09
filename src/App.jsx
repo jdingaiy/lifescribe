@@ -6,6 +6,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-
 import JSZip from 'jszip'
 import './App.css'
 import { pickRandomHomeCopy } from './data/homeCopy'
+import LetterLoader from './components/LetterLoader'
 import iconArrowLeft from './assets/Arrow left.svg'
 import iconAlignLeft from './assets/Align left.svg'
 import iconAlignCenter from './assets/Align center.svg'
@@ -1706,6 +1707,10 @@ function App() {
   // 主页文案：进入应用时随机抽一组（标题 / 副标题 / 输入框引导语）
   const [homeCopy] = useState(() => pickRandomHomeCopy())
 
+  // 开屏 loading：3s 字母动画结束后才显示主页内容
+  const [bootLoading, setBootLoading] = useState(true)
+  const handleBootDone = useCallback(() => setBootLoading(false), [])
+
   // 弹窗状态
   const [themeNameModal, setThemeNameModal] = useState(null) // { mode:'create'|'edit', id?, initialName }
   const [deleteThemeModal, setDeleteThemeModal] = useState(null) // { id, name }
@@ -1838,6 +1843,12 @@ function App() {
           onClose={() => setDeleteThemeModal(null)}
           onConfirm={handleConfirmDeleteTheme}
         />
+      ) : null}
+
+      {bootLoading ? (
+        <div className="splash-overlay">
+          <LetterLoader duration={3000} loop={false} onDone={handleBootDone} />
+        </div>
       ) : null}
     </div>
   )
