@@ -948,15 +948,33 @@ function CollectionPage({
       const blob = dataUrlToBlob(dataUrl)
       const resultBlob = await new Promise((resolve, reject) => {
         worker.onmessage = (event) => {
-          const { ok, blob: outputBlob, error } = event.data || {}
-          if (ok) resolve(outputBlob)
-          else reject(new Error(error || 'Background removal failed'))
+          const data = event.data || {}
+          // 进度消息只用于诊断，不阻塞流程
+          if (data.type === 'progress') {
+            console.log('[bg-removal] progress:', data.key, data.current, '/', data.total)
+            return
+          }
+          // 兼容旧消息格式 + 新的 type:'result' 格式
+          const { ok, blob: outputBlob, error, stack } = data
+          if (ok) {
+            resolve(outputBlob)
+          } else {
+            const err = new Error(error || 'Background removal failed')
+            if (stack) err.stack = stack
+            reject(err)
+          }
         }
-        worker.onerror = reject
+        worker.onerror = (e) => {
+          // worker 自身解析/加载错误（脚本错、import 失败等）
+          reject(new Error(e?.message || 'Worker initialization error'))
+        }
         worker.postMessage({
           blob,
           config: {
-            model: 'isnet',
+            // 强制 CPU(wasm) 后端，绕开安卓 WebGPU 探测崩
+            device: 'cpu',
+            // 量化版模型，约 6MB，对移动端更友好
+            model: 'isnet_quint8',
             output: { format: 'image/png', quality: 1, type: 'foreground' },
           },
         })
@@ -974,8 +992,9 @@ function CollectionPage({
       bgRemovalWorkerRef.current?.terminate()
       bgRemovalWorkerRef.current = null
       if (jobId !== bgRemovalJobRef.current) return
-      console.error('[bg-removal] failed:', err)
-      setBgRemoval({ status: 'error', letter, dataUrl, queue })
+      const message = err instanceof Error ? err.message : String(err)
+      console.error('[bg-removal] failed:', message, err)
+      setBgRemoval({ status: 'error', letter, dataUrl, queue, errorMessage: message })
     }
   }
 
@@ -1447,6 +1466,11 @@ function CollectionPage({
             ) : bgRemoval.status === 'error' ? (
               <div className="imgproc-footer">
                 <p className="bg-removal-label">去背景失败</p>
+                {bgRemoval.errorMessage ? (
+                  <p className="bg-removal-error-detail" title={bgRemoval.errorMessage}>
+                    {bgRemoval.errorMessage}
+                  </p>
+                ) : null}
                 <button type="button" className="imgproc-save-btn" onClick={handleBgSkip}>
                   保存原图
                 </button>
