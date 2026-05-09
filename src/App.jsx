@@ -14,7 +14,6 @@ import iconAlignCenter from './assets/Align center.svg'
 import iconAlignRight from './assets/Align right.svg'
 import iconPlus from './assets/Plus.svg'
 import iconRemoveBg from './assets/removebg.svg'
-import iconCrop from './assets/Crop.svg'
 import iconClose from './assets/X.svg'
 import iconRatio11 from './assets/1_1.svg'
 import iconRatio34 from './assets/3_4.svg'
@@ -928,7 +927,8 @@ function CollectionPage({
 
   const handleStartCrop = () => {
     if (!bgRemoval || (bgRemoval.status !== 'preview' && bgRemoval.status !== 'done')) return
-    setCropState(null)
+    // 进入裁剪态时给一个默认 90% 中心裁剪框，让用户直接拖边缘调整即可，无需先框选
+    setCropState({ unit: '%', x: 5, y: 5, width: 90, height: 90 })
     setCompletedCrop(null)
     if (bgRemoval.status === 'done') {
       setBgRemoval({
@@ -940,6 +940,18 @@ function CollectionPage({
       return
     }
     setBgRemoval({ ...bgRemoval, status: 'cropping', cropSource: 'preview' })
+  }
+
+  // 裁剪图片加载完成后，把默认百分比 crop 换算成 px 给 completedCrop，
+  // 这样用户即便不拖边缘直接「确认」，也能拿到一个合法的裁剪区域
+  const handleCropImageLoad = (e) => {
+    const img = e.currentTarget
+    cropImgRef.current = img
+    imageProcImgRef.current = img
+    const w = img.width
+    const h = img.height
+    if (!w || !h) return
+    setCompletedCrop({ unit: 'px', x: w * 0.05, y: h * 0.05, width: w * 0.9, height: h * 0.9 })
   }
 
   const handleCloseImageFlow = () => {
@@ -1613,7 +1625,13 @@ function CollectionPage({
                     onClick={(bgRemoval.status === 'preview' || bgRemoval.status === 'done') ? handleStartCrop : undefined}
                     disabled={bgRemoval.status !== 'preview' && bgRemoval.status !== 'done'}
                   >
-                    <img className="imgproc-tool-icon" src={iconCrop} alt="" aria-hidden="true" />
+                    {/* 取景框风格的裁剪 icon：四个角线条，识别度更高 */}
+                    <svg className="imgproc-tool-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M4 9 V4 H9" />
+                      <path d="M15 4 H20 V9" />
+                      <path d="M20 15 V20 H15" />
+                      <path d="M9 20 H4 V15" />
+                    </svg>
                     裁剪
                   </button>
                   <button
@@ -1640,8 +1658,15 @@ function CollectionPage({
               </button>
             </div>
 
+            {/* glass 背景：所有可能透明的图片状态都加 — done / erasing / 编辑入口的 preview / 编辑入口的 cropping，
+                确保整个编辑流程的透明背景视觉数值一致 */}
             <div className="imgproc-stage">
-              <div className={`imgproc-img-wrap ${(bgRemoval.status === 'done' || bgRemoval.status === 'erasing' || (bgRemoval.status === 'cropping' && bgRemoval.cropSource === 'done')) ? 'imgproc-img-wrap--glass' : ''}`}>
+              <div className={`imgproc-img-wrap ${(
+                bgRemoval.status === 'done'
+                || bgRemoval.status === 'erasing'
+                || typeof bgRemoval.editIndex === 'number'
+                || (bgRemoval.status === 'cropping' && bgRemoval.cropSource === 'done')
+              ) ? 'imgproc-img-wrap--glass' : ''}`}>
                 {bgRemoval.status === 'cropping' ? (
                   <ReactCrop
                     crop={cropState}
@@ -1650,10 +1675,10 @@ function CollectionPage({
                     style={{ width: '100%' }}
                   >
                     <img
-                      ref={(el) => { cropImgRef.current = el; imageProcImgRef.current = el }}
                       src={bgRemoval.dataUrl}
                       alt="裁剪"
                       className="imgproc-img"
+                      onLoad={handleCropImageLoad}
                     />
                   </ReactCrop>
                 ) : bgRemoval.status === 'erasing' ? (
@@ -1675,7 +1700,7 @@ function CollectionPage({
                 ) : (
                   <img
                     ref={imageProcImgRef}
-                    className="imgproc-img"
+                    className={`imgproc-img${typeof bgRemoval.editIndex === 'number' ? ' imgproc-img--transparent-bg' : ''}`}
                     src={bgRemoval.dataUrl}
                     alt="预览"
                   />

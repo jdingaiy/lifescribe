@@ -581,13 +581,13 @@ h1 {
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.94);
   color: rgba(0, 0, 0, 0.7);
-  height: 28px;
-  padding: 0 10px;
+  height: 36px;
+  padding: 0 14px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  font-size: 11px;
+  gap: 6px;
+  font-size: 13px;
   font-weight: 600;
   font-family: inherit;
   line-height: 1;
@@ -601,8 +601,8 @@ h1 {
 }
 
 .imgproc-tool-icon {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   display: block;
 }
 
@@ -611,8 +611,8 @@ h1 {
 }
 
 .imgproc-close-btn {
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
   margin-left: auto;
   border: none;
   border-radius: 999px;
@@ -626,8 +626,8 @@ h1 {
 }
 
 .imgproc-close-btn img {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   display: block;
 }
 
@@ -652,7 +652,7 @@ h1 {
 
 .imgproc-img-wrap {
   width: 100%;
-  max-height: calc(100dvh - 172px);
+  max-height: calc(100dvh - 188px);
   border-radius: 16px;
   overflow: hidden;
   background: transparent;
@@ -672,7 +672,7 @@ h1 {
 .imgproc-img {
   width: 100%;
   height: auto;
-  max-height: calc(100dvh - 172px);
+  max-height: calc(100dvh - 188px);
   object-fit: contain;
   display: block;
 }
@@ -684,7 +684,7 @@ h1 {
 /* ReactCrop 跟随图片原始比例，不强制铺满方形 */
 .imgproc-img-wrap .ReactCrop {
   width: 100%;
-  max-height: calc(100dvh - 172px);
+  max-height: calc(100dvh - 188px);
 }
 .imgproc-img-wrap .ReactCrop__child-wrapper {
   width: 100%;
@@ -692,7 +692,7 @@ h1 {
 .imgproc-img-wrap .ReactCrop__child-wrapper img {
   width: 100%;
   height: auto;
-  max-height: calc(100dvh - 172px);
+  max-height: calc(100dvh - 188px);
   object-fit: contain;
 }
 
@@ -819,10 +819,10 @@ h1 {
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.92);
   color: rgba(0,0,0,0.62);
-  min-width: 58px;
-  height: 28px;
-  padding: 0 14px;
-  font-size: 11px;
+  min-width: 78px;
+  height: 36px;
+  padding: 0 20px;
+  font-size: 13px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
