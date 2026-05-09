@@ -196,7 +196,8 @@ async function generateCollageBlob(collageLines, textAlign = 'left', fixedCanvas
     throw new Error('Unable to create canvas context')
   }
 
-  ctx.fillStyle = '#ffffff'
+  // 暖色信纸背景（与生成页 #FAF9F2 一致）
+  ctx.fillStyle = '#FAF9F2'
   ctx.fillRect(0, 0, canvasWidth, canvasHeight)
 
   // 信纸横线：画在每行底部（与 CSS border-bottom 一致），铺满整个画布
@@ -246,8 +247,9 @@ async function generateCollageBlob(collageLines, textAlign = 'left', fixedCanvas
         continue
       }
 
-      ctx.fillStyle = '#fff'
-      ctx.fillRect(x, y, width, lineHeight)
+      // 无素材占位格
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.5)'
+      ctx.fillRect(x, y, width, tileH)
       ctx.strokeStyle = '#bdbdbd'
       ctx.setLineDash([6 * scale, 6 * scale])
       ctx.strokeRect(x + 1, y + 1, width - 2, tileH - 2)
@@ -1988,6 +1990,17 @@ function PrintPage({ assetsByLetter, onInputChange }) {
 
       ctx.fillStyle = '#FAF9F2'
       ctx.fillRect(0, 0, CANVAS_W, CANVAS_H)
+
+      // 外层画布横线（与生成页信纸横线一致）
+      const outerRowH = 58 * 3
+      ctx.strokeStyle = 'rgba(170, 150, 120, 0.15)'
+      ctx.lineWidth = 3
+      for (let ly = outerRowH; ly < CANVAS_H; ly += outerRowH) {
+        ctx.beginPath()
+        ctx.moveTo(0, ly)
+        ctx.lineTo(CANVAS_W, ly)
+        ctx.stroke()
+      }
 
       let drawX
       if (textAlign === 'left') drawX = 0
