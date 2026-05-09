@@ -2070,7 +2070,7 @@ h1 {
 }
 
 .home-theme-create svg {
-  color: rgba(0, 0, 0, 0.4);
+  color: rgba(0, 0, 0, 0.8);
 }
 
 .home-theme-create:active { opacity: 0.6; }
