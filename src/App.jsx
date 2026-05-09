@@ -1707,9 +1707,13 @@ function App() {
   // 主页文案：进入应用时随机抽一组（标题 / 副标题 / 输入框引导语）
   const [homeCopy] = useState(() => pickRandomHomeCopy())
 
-  // 开屏 loading：3s 字母动画结束后才显示主页内容
+  // 开屏 loading：3s 字母动画结束 → 触发白场淡出 → 过渡结束后真正卸载
   const [bootLoading, setBootLoading] = useState(true)
-  const handleBootDone = useCallback(() => setBootLoading(false), [])
+  const [splashLeaving, setSplashLeaving] = useState(false)
+  const handleBootDone = useCallback(() => setSplashLeaving(true), [])
+  const handleSplashTransitionEnd = useCallback((e) => {
+    if (e.propertyName === 'opacity') setBootLoading(false)
+  }, [])
 
   // 弹窗状态
   const [themeNameModal, setThemeNameModal] = useState(null) // { mode:'create'|'edit', id?, initialName }
@@ -1846,8 +1850,17 @@ function App() {
       ) : null}
 
       {bootLoading ? (
-        <div className="splash-overlay">
-          <LetterLoader duration={3000} loop={false} onDone={handleBootDone} />
+        <div
+          className={`splash-overlay${splashLeaving ? ' is-leaving' : ''}`}
+          onTransitionEnd={handleSplashTransitionEnd}
+        >
+          <LetterLoader
+            duration={3000}
+            stepMs={70}
+            loop={false}
+            showCaption={false}
+            onDone={handleBootDone}
+          />
         </div>
       ) : null}
     </div>

@@ -42,10 +42,11 @@
 .letter-loader--md .letter-loader-frame { width: 96px;  height: 96px; }
 .letter-loader--md .letter-loader-fallback { font-size: 56px; }
 
-.letter-loader--lg .letter-loader-frame { width: 180px; height: 180px; }
-.letter-loader--lg .letter-loader-fallback { font-size: 96px; }
+/* lg 与主页字母卡片 (letter-card) 同尺寸：88×88 */
+.letter-loader--lg .letter-loader-frame { width: 88px; height: 88px; }
+.letter-loader--lg .letter-loader-fallback { font-size: 56px; }
 
-/* 全屏开屏遮罩：覆盖整个视口居中显示 */
+/* 全屏开屏遮罩：覆盖整个视口居中显示，纯色无斑点，结束时白场淡出 */
 .splash-overlay {
   position: fixed;
   inset: 0;
@@ -54,11 +55,15 @@
   align-items: center;
   justify-content: center;
   background-color: #f6f6f6;
-  /* 与 body 一致的圆点斑点背景，保持视觉连续 */
-  background-image: radial-gradient(circle, rgba(0, 0, 0, 0.05) 1.5px, transparent 1.5px);
-  background-size: 24px 24px;
-  background-position: 0 0;
+  opacity: 1;
+  transition: opacity 0.32s ease;
   animation: splash-fade-in 0.2s ease both;
+}
+
+.splash-overlay.is-leaving {
+  opacity: 0;
+  pointer-events: none;
+  animation: none;
 }
 
 @keyframes splash-fade-in {

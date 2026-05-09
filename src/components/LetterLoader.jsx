@@ -8,14 +8,16 @@ const LETTERS = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i)
  * 字母 Loading 动画：A→Z 快速切换预设图（每个字母随机一张）
  *
  * Props:
- *   - duration: number  一轮（A→Z）的总时长，默认 3000ms
+ *   - duration: number  非循环时的总时长（ms），默认 3000
+ *   - stepMs: number    单帧切换间隔（ms），默认 70（≈14fps，更顺滑不卡顿）
  *   - loop: boolean     是否循环播放，默认 false
- *   - onDone: () => void  非循环时一轮结束的回调
- *   - size: 'sm' | 'md' | 'lg'  视觉尺寸，默认 'lg'
+ *   - onDone: () => void  非循环时总时长到达后的回调
+ *   - size: 'sm' | 'md' | 'card' | 'lg'  视觉尺寸，默认 'lg'
  *   - showCaption: boolean  是否在图下方显示当前字母，默认 true
  */
 export default function LetterLoader({
   duration = 3000,
+  stepMs = 70,
   loop = false,
   onDone,
   size = 'lg',
@@ -30,12 +32,23 @@ export default function LetterLoader({
     }))
   }
 
+  // 挂载时立即预加载所有要显示的图片，避免首次解码时的卡顿
+  useEffect(() => {
+    sequenceRef.current.forEach(({ src }) => {
+      if (src) {
+        const img = new Image()
+        img.decoding = 'async'
+        img.src = src
+      }
+    })
+  }, [])
+
   const [index, setIndex] = useState(0)
   const onDoneRef = useRef(onDone)
   useEffect(() => { onDoneRef.current = onDone }, [onDone])
 
   useEffect(() => {
-    const stepMs = Math.max(20, duration / LETTERS.length)
+    const step = Math.max(20, stepMs)
     const startedAt = performance.now()
     let raf = 0
     let cancelled = false
@@ -46,15 +59,14 @@ export default function LetterLoader({
       const elapsed = now - startedAt
 
       if (loop) {
-        // 循环：按节拍取模
-        setIndex(Math.floor(elapsed / stepMs) % LETTERS.length)
+        setIndex(Math.floor(elapsed / step) % LETTERS.length)
         raf = requestAnimationFrame(tick)
         return
       }
 
       if (elapsed >= duration) {
-        // 单次：停在 Z 并回调一次
-        setIndex(LETTERS.length - 1)
+        // 总时长到达：停在最后出现的字母位置并回调一次
+        setIndex(Math.floor((duration - 1) / step) % LETTERS.length)
         if (!doneFired) {
           doneFired = true
           onDoneRef.current?.()
@@ -62,13 +74,13 @@ export default function LetterLoader({
         return
       }
 
-      setIndex(Math.floor(elapsed / stepMs))
+      setIndex(Math.floor(elapsed / step) % LETTERS.length)
       raf = requestAnimationFrame(tick)
     }
 
     raf = requestAnimationFrame(tick)
     return () => { cancelled = true; cancelAnimationFrame(raf) }
-  }, [duration, loop])
+  }, [duration, loop, stepMs])
 
   const { letter, src } = sequenceRef.current[index] || sequenceRef.current[0]
 
