@@ -4,41 +4,51 @@ import './LetterLoader.css'
 
 const LETTERS = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i))
 
-// 默认三段式节奏：A-E 慢、F-U 快、V-Z 慢，总 3s（首尾每帧约 200ms）
-const DEFAULT_PHASES = [
-  { count: 5, ms: 1000 },   // A-E：5 帧 × 200ms
-  { count: 16, ms: 1000 },  // F-U：16 帧 × 62.5ms
-  { count: 5, ms: 1000 },   // V-Z：5 帧 × 200ms（含 Z 末帧停留 200ms）
-]
+// 平滑曲线（smoothstep）：连续 ease-in-out，首尾缓、中间快，过渡无突变更有弹性
+function smoothstep(t) {
+  return t * t * (3 - 2 * t)
+}
 
-// 用 phases 预计算每帧"开始显示"的时间点，phases 总帧数应等于 LETTERS.length
-function buildPhaseSchedule(phases) {
-  const times = []
-  let acc = 0
-  for (const phase of phases) {
-    const stepInPhase = phase.ms / phase.count
-    for (let i = 0; i < phase.count; i++) {
-      times.push(acc + i * stepInPhase)
-    }
-    acc += phase.ms
+// 二分求 ease 单调函数的反函数：给定 y ∈ [0,1] 求 t ∈ [0,1] 使 fn(t) = y
+function inverseMonotone(fn, y, iterations = 32) {
+  let lo = 0
+  let hi = 1
+  for (let k = 0; k < iterations; k++) {
+    const mid = (lo + hi) / 2
+    if (fn(mid) < y) lo = mid
+    else hi = mid
   }
-  return { frameStartTimes: times, totalMs: acc }
+  return (lo + hi) / 2
+}
+
+// 用 ease 曲线构建一轮 A→Z 的 26 帧时间表
+function buildEaseSchedule(easeFn, totalMs) {
+  const N = LETTERS.length
+  const times = new Array(N)
+  for (let i = 0; i < N; i++) {
+    const y = i / N
+    times[i] = inverseMonotone(easeFn, y) * totalMs
+  }
+  return { frameStartTimes: times, totalMs }
 }
 
 /**
- * 字母 Loading 动画：A→Z 切换预设图（每个字母随机一张），节奏可分段控制
+ * 字母 Loading 动画：A→Z 切换预设图（每个字母随机一张）
+ * 节奏走平滑曲线（smoothstep），首尾缓、中间快、过渡丝滑无突变
  *
  * Props:
- *   - phases: { count, ms }[]  非循环时的分段节奏表，count 总和应为 26
- *   - cycles: number    非循环时跑几轮 A→Z 后回调，默认 1（仅 cycles=1 时使用 phases）
+ *   - totalDuration: number  非循环且 cycles=1 时的总时长（ms），默认 3000
+ *   - easing: (t:number)=>number  缓动函数 [0,1]→[0,1] 单调递增，默认 smoothstep
+ *   - cycles: number    非循环时跑几轮 A→Z 后回调，默认 1（仅 cycles=1 时使用 easing）
  *   - stepMs: number    cycles>1 或 loop 时的均匀节拍（ms），默认 70
- *   - loop: boolean     是否无限循环播放，默认 false（loop 时按 stepMs 均匀切换）
+ *   - loop: boolean     是否无限循环播放，默认 false
  *   - onDone: () => void  非循环时跑完后的回调
  *   - size: 'sm' | 'md' | 'lg'  视觉尺寸，默认 'lg'
  *   - showCaption: boolean  是否在图下方显示当前字母，默认 true
  */
 export default function LetterLoader({
-  phases = DEFAULT_PHASES,
+  totalDuration = 3000,
+  easing = smoothstep,
   cycles = 1,
   stepMs = 70,
   loop = false,
@@ -71,21 +81,20 @@ export default function LetterLoader({
   useEffect(() => { onDoneRef.current = onDone }, [onDone])
 
   useEffect(() => {
-    // 优先按 phases 节奏（仅 cycles=1 且 phases 总数等于 26）
-    const phaseTotalCount = phases.reduce((sum, p) => sum + p.count, 0)
-    const usePhases = !loop && cycles === 1 && phaseTotalCount === LETTERS.length
+    // 默认（cycles=1 且非循环）走平滑曲线节奏
+    const useEase = !loop && cycles === 1
 
     let frameStartTimes
     let totalMs
     let totalFrames
 
-    if (usePhases) {
-      const built = buildPhaseSchedule(phases)
+    if (useEase) {
+      const built = buildEaseSchedule(easing, Math.max(400, totalDuration))
       frameStartTimes = built.frameStartTimes
       totalMs = built.totalMs
       totalFrames = frameStartTimes.length
     } else {
-      // 兜底：均匀节拍
+      // 兜底：均匀节拍（多轮或无限循环）
       const step = Math.max(20, stepMs)
       totalFrames = Math.max(1, cycles) * LETTERS.length
       frameStartTimes = new Array(totalFrames)
@@ -137,7 +146,7 @@ export default function LetterLoader({
 
     raf = requestAnimationFrame(tick)
     return () => { cancelled = true; cancelAnimationFrame(raf) }
-  }, [cycles, loop, stepMs, phases])
+  }, [cycles, loop, stepMs, totalDuration, easing])
 
   const { letter, src } = sequenceRef.current[index] || sequenceRef.current[0]
 
