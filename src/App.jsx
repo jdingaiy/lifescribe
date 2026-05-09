@@ -10,6 +10,7 @@ import iconPlus from './assets/Plus.svg'
 import iconRatio11 from './assets/1_1.svg'
 import iconRatio34 from './assets/3_4.svg'
 import iconRatio916 from './assets/9_16.svg'
+import iconShareNew from './assets/share_new_b.svg'
 
 // example_garbage 优先（用作默认封面），其余 example 全部加载
 const garbageModules = import.meta.glob('../example/example_garbage/*.{png,jpg,jpeg,webp,gif,svg}', {
@@ -135,11 +136,12 @@ function buildCollageLines(inputText, fixedImages) {
 
 async function computeCollageDimensions(collageLines) {
   const scale = 3
-  const lineHeight = 86 * scale
-  const lineGap = 8 * scale
-  const placeholderWidth = 86 * scale
-  const spaceWidth = 43 * scale
-  const padding = 16 * scale
+  const tileH = 42 * scale
+  const rowH = 58 * scale           // 与 generateCollageBlob 和 CSS 一致
+  const placeholderWidth = 42 * scale
+  const spaceWidth = 21 * scale
+  const paddingX = 24 * scale
+  const paddingY = 14 * scale
 
   const lineTotals = await Promise.all(
     collageLines.map(async (line) => {
@@ -148,7 +150,7 @@ async function computeCollageDimensions(collageLines) {
           if (item.type === 'space') return spaceWidth
           if (item.image) {
             const image = await loadImage(item.image)
-            return Math.round((image.naturalWidth / image.naturalHeight) * lineHeight)
+            return Math.round((image.naturalWidth / image.naturalHeight) * tileH)
           }
           return placeholderWidth
         }),
@@ -159,18 +161,20 @@ async function computeCollageDimensions(collageLines) {
 
   const contentWidth = Math.max(1, Math.max(...lineTotals))
   return {
-    width: contentWidth + padding * 2,
-    height: collageLines.length * lineHeight + Math.max(0, collageLines.length - 1) * lineGap + padding * 2,
+    width: contentWidth + paddingX * 2,
+    height: collageLines.length * rowH + paddingY * 2,
   }
 }
 
 async function generateCollageBlob(collageLines, textAlign = 'left', fixedCanvasSize = null) {
   const scale = 3
-  const lineHeight = 86 * scale
-  const lineGap = 8 * scale
-  const placeholderWidth = 86 * scale
-  const spaceWidth = 43 * scale
-  const padding = 16 * scale
+  const tileH = 42 * scale         // 素材高度
+  const rowH = 58 * scale           // 行高 = 42 + 上下各 8px（与 CSS .collage-line 一致）
+  const tileOffsetY = 8 * scale     // 素材在行内的垂直偏移 (58-42)/2 = 8
+  const placeholderWidth = 42 * scale
+  const spaceWidth = 21 * scale
+  const paddingX = 24 * scale
+  const paddingY = 14 * scale
 
   const lineMetrics = await Promise.all(
     collageLines.map(async (line) => {
@@ -181,7 +185,7 @@ async function generateCollageBlob(collageLines, textAlign = 'left', fixedCanvas
           }
           if (item.image) {
             const image = await loadImage(item.image)
-            return Math.round((image.naturalWidth / image.naturalHeight) * lineHeight)
+            return Math.round((image.naturalWidth / image.naturalHeight) * tileH)
           }
           return placeholderWidth
         }),
@@ -194,10 +198,9 @@ async function generateCollageBlob(collageLines, textAlign = 'left', fixedCanvas
   )
 
   const contentWidth = Math.max(1, Math.max(...lineMetrics.map((metric) => metric.lineTotal)))
-  const canvasWidth = fixedCanvasSize ? fixedCanvasSize.width : contentWidth + padding * 2
-  const canvasHeight = fixedCanvasSize
-    ? fixedCanvasSize.height
-    : collageLines.length * lineHeight + Math.max(0, collageLines.length - 1) * lineGap + padding * 2
+  const canvasWidth = fixedCanvasSize ? fixedCanvasSize.width : contentWidth + paddingX * 2
+  const contentH = collageLines.length * rowH + paddingY * 2
+  const canvasHeight = fixedCanvasSize ? fixedCanvasSize.height : contentH
 
   const canvas = document.createElement('canvas')
   canvas.width = canvasWidth
@@ -207,27 +210,41 @@ async function generateCollageBlob(collageLines, textAlign = 'left', fixedCanvas
     throw new Error('Unable to create canvas context')
   }
 
-  // 白色背景
-  ctx.fillStyle = '#ffffff'
+  // 暖色信纸背景（与生成页 #FAF9F2 一致）
+  ctx.fillStyle = '#FAF9F2'
   ctx.fillRect(0, 0, canvasWidth, canvasHeight)
-  ctx.font = `${72 * scale}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`
+
+  // 信纸横线：画在每行底部（与 CSS border-bottom 一致），铺满整个画布
+  ctx.strokeStyle = 'rgba(170, 150, 120, 0.15)'
+  ctx.lineWidth = 1 * scale
+  const totalLines = Math.ceil(canvasHeight / rowH)
+  for (let i = 0; i < totalLines; i++) {
+    const lineY = paddingY + (i + 1) * rowH
+    if (lineY >= canvasHeight) break
+    ctx.beginPath()
+    ctx.moveTo(0, lineY)
+    ctx.lineTo(canvasWidth, lineY)
+    ctx.stroke()
+  }
+
+  ctx.font = `${32 * scale}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`
   ctx.textBaseline = 'middle'
 
   // 顺序渲染每一行、每个字符
-  // 注意：必须顺序执行（不能用 Promise.all），否则 x 坐标会被并发 async 函数同时修改导致错位
   for (let lineIndex = 0; lineIndex < collageLines.length; lineIndex++) {
     const line = collageLines[lineIndex]
     const lineWidth = lineMetrics[lineIndex].lineTotal
-    let startX = padding
+    let startX = paddingX
 
     if (textAlign === 'center') {
       startX = (canvasWidth - lineWidth) / 2
     } else if (textAlign === 'right') {
-      startX = canvasWidth - padding - lineWidth
+      startX = canvasWidth - paddingX - lineWidth
     }
 
     let x = startX
-    const y = padding + lineIndex * (lineHeight + lineGap)
+    // 素材在行内垂直居中
+    const y = paddingY + lineIndex * rowH + tileOffsetY
 
     for (let itemIndex = 0; itemIndex < line.length; itemIndex++) {
       const item = line[itemIndex]
@@ -240,20 +257,21 @@ async function generateCollageBlob(collageLines, textAlign = 'left', fixedCanvas
 
       if (item.image) {
         const image = await loadImage(item.image)
-        ctx.drawImage(image, x, y, width, lineHeight)
+        ctx.drawImage(image, x, y, width, tileH)
         x += width
         continue
       }
 
       // 无素材占位格
-      ctx.fillStyle = '#fff'
-      ctx.fillRect(x, y, width, lineHeight)
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.5)'
+      ctx.fillRect(x, y, width, tileH)
       ctx.strokeStyle = '#bdbdbd'
       ctx.setLineDash([6 * scale, 6 * scale])
-      ctx.strokeRect(x + 1, y + 1, width - 2, lineHeight - 2)
+      ctx.strokeRect(x + 1, y + 1, width - 2, tileH - 2)
+      ctx.setLineDash([])
       ctx.fillStyle = '#111'
       ctx.textAlign = 'center'
-      ctx.fillText(item.value, x + width / 2, y + lineHeight / 2)
+      ctx.fillText(item.value, x + width / 2, y + tileH / 2)
       x += width
     }
   }
@@ -649,16 +667,16 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
           >
             <div className="sheet-group">
               <button type="button" className="sheet-item" onClick={handlePickLibrary}>
-                Choose from Library
+                从相册选取
               </button>
               <div className="sheet-divider" />
               <button type="button" className="sheet-item" onClick={handlePickCamera}>
-                Take Photo
+                拍照
               </button>
             </div>
             <div className="sheet-gap" />
             <div className="sheet-group">
-              <button type="button" className="sheet-item" onClick={closeSheet}>Cancel</button>
+              <button type="button" className="sheet-item" onClick={closeSheet}>取消</button>
             </div>
           </div>
         </div>
@@ -679,7 +697,7 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
               className="context-item"
               onClick={() => handleSetAsCover(contextAsset)}
             >
-              Set as Cover
+              设为封面
             </button>
             <div className="context-divider" />
             <button
@@ -687,7 +705,7 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
               className="context-item context-item-danger"
               onClick={() => { setDeleteConfirm(contextAsset); setContextAsset(null) }}
             >
-              Delete
+              删除
             </button>
           </div>
         </>
@@ -697,13 +715,13 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
       {deleteConfirm ? (
         <div className="modal-overlay" onClick={() => setDeleteConfirm(null)}>
           <div className="confirm-card" onClick={(e) => e.stopPropagation()}>
-            <p className="confirm-title">Delete this photo?</p>
+            <p className="confirm-title">确定删除这张照片？</p>
             <div className="confirm-actions">
               <button type="button" className="confirm-btn confirm-btn-cancel" onClick={() => setDeleteConfirm(null)}>
-                Cancel
+                取消
               </button>
               <button type="button" className="confirm-btn confirm-btn-delete" onClick={() => handleDeleteAsset(deleteConfirm)}>
-                Delete
+                删除
               </button>
             </div>
           </div>
@@ -716,25 +734,25 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
           {bgRemoval.status === 'loading' ? (
             <div className="bg-removal-card bg-removal-card--loading">
               <div className="bg-removal-spinner" />
-              <p className="bg-removal-label">Removing background…</p>
+              <p className="bg-removal-label">正在去除背景…</p>
               <p className="bg-removal-time">
                 {elapsed < 3
-                  ? 'Starting up…'
+                  ? '正在启动…'
                   : elapsed < 15
-                    ? `About ${Math.max(3, 18 - elapsed)}s remaining`
-                    : 'Almost done…'}
+                    ? `大约还需 ${Math.max(3, 18 - elapsed)} 秒`
+                    : '即将完成…'}
               </p>
             </div>
           ) : bgRemoval.status === 'error' ? (
             <div className="bg-removal-card bg-removal-card--error">
-              <p className="bg-removal-label">Background removal failed</p>
-              <p className="bg-removal-time">Save the original photo, or discard it?</p>
+              <p className="bg-removal-label">背景去除失败</p>
+              <p className="bg-removal-time">保存原图还是丢弃？</p>
               <div className="bg-removal-actions">
                 <button type="button" className="confirm-btn confirm-btn-cancel" onClick={handleBgSkipDiscard}>
-                  Discard
+                  丢弃
                 </button>
                 <button type="button" className="confirm-btn confirm-btn-save" onClick={handleBgSkip}>
-                  Save original
+                  保存原图
                 </button>
               </div>
             </div>
@@ -743,10 +761,10 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
               <img className="bg-removal-preview" src={bgRemoval.processedUrl} alt="Result" />
               <div className="bg-removal-actions">
                 <button type="button" className="confirm-btn confirm-btn-cancel" onClick={handleBgDiscard}>
-                  Discard
+                  丢弃
                 </button>
                 <button type="button" className="confirm-btn confirm-btn-save" onClick={handleBgSave}>
-                  Save
+                  保存
                 </button>
               </div>
             </div>
@@ -759,64 +777,44 @@ function CollectionPage({ assetsByLetter, setAssetsByLetter }) {
 
 // 比例配置：key → { label, widthRatio, heightRatio, icon, downloadW, downloadH }
 const RATIO_OPTIONS = [
-  { key: '1/1',  icon: iconRatio11,  w: 1,  h: 1,  downloadW: 1500, downloadH: 1500 },
-  { key: '3/4',  icon: iconRatio34,  w: 3,  h: 4,  downloadW: 1500, downloadH: 2000 },
-  { key: '9/16', icon: iconRatio916, w: 9,  h: 16, downloadW: 1080, downloadH: 1920 },
+  { key: '1/1',  label: '1:1',  icon: iconRatio11,  w: 1,  h: 1,  downloadW: 1500, downloadH: 1500 },
+  { key: '3/4',  label: '3:4',  icon: iconRatio34,  w: 3,  h: 4,  downloadW: 1500, downloadH: 2000 },
+  { key: '9/16', label: '9:16', icon: iconRatio916, w: 9,  h: 16, downloadW: 1080, downloadH: 1920 },
 ]
 
 function PrintPage({ assetsByLetter, onInputChange }) {
   const [inputText, setInputText] = useState('')
-  const [textAlign, setTextAlign] = useState('left')
-  const [canvasRatio, setCanvasRatio] = useState('1/1')
+  const [textAlign, setTextAlign] = useState('center')
+  const [canvasRatio, setCanvasRatio] = useState('9/16')
   const [fixedImages, setFixedImages] = useState({})
   const [scale, setScale] = useState(1)
-  // 卡片精确宽度：由 JS 根据 wrap 可用尺寸 + 比例计算，null 时 CSS 兜底
-  const [cardWidth, setCardWidth] = useState(null)
+  const [extraLineCount, setExtraLineCount] = useState(0)
+  const [aiPrompt, setAiPrompt] = useState('')
+  const [aiLoading, setAiLoading] = useState(false)
+  const [animatingPoem, setAnimatingPoem] = useState(false)
+  const [capsuleExpanded, setCapsuleExpanded] = useState(false)
+  const [shareImageUrl, setShareImageUrl] = useState(null)
+  const [shareBlob, setShareBlob] = useState(null)
+  const [showRatioMenu, setShowRatioMenu] = useState(false)
+  const [showAlignMenu, setShowAlignMenu] = useState(false)
+  const [toolbarScrolled, setToolbarScrolled] = useState(false)
   const navigate = useNavigate()
   const wrapRef = useRef(null)    // print-preview-wrap
   const previewRef = useRef(null) // print-preview-card（内容 scale 用）
   const contentRef = useRef(null)
+  const promptInputRef = useRef(null) // 底部展开输入框 textarea
 
   const currentRatio = RATIO_OPTIONS.find((r) => r.key === canvasRatio) || RATIO_OPTIONS[0]
 
   // Print 页挂载时把 body 背景换成暖色（防止键盘弹起时露出灰色），卸载时还原
   useEffect(() => {
     const prev = document.body.style.backgroundColor
-    document.body.style.backgroundColor = '#fdf6ee'
+    document.body.style.backgroundColor = '#FAF9F2'
     return () => { document.body.style.backgroundColor = prev }
   }, [])
 
-  // 根据 wrap 容器的实际尺寸 + 当前比例，计算卡片宽度
-  // 这样键盘弹起 → wrap 高度变化 → 卡片宽度跟随等比缩小
-  useEffect(() => {
-    const wrap = wrapRef.current
-    if (!wrap) return
-
-    const pad = 32 // wrap padding 16px × 2
-    const { w: rw, h: rh } = currentRatio
-
-    const calc = () => {
-      const availW = wrap.clientWidth - pad
-      const availH = wrap.clientHeight - pad
-      // 先按宽度撑满，若高度超出则反过来按高度算宽度
-      let w = availW
-      if (w * rh / rw > availH) {
-        w = availH * rw / rh
-      }
-      setCardWidth(Math.max(1, Math.floor(w)))
-    }
-
-    calc()
-
-    // wrap 尺寸变化（含键盘弹起导致的高度变化）时重算
-    const observer = new ResizeObserver(calc)
-    observer.observe(wrap)
-
-    return () => observer.disconnect()
-  }, [currentRatio])
-
-  const handleTextInput = (event) => {
-    const sanitized = event.target.value.replace(/[^a-zA-Z \n]/g, '')
+  const applyText = (rawText) => {
+    const sanitized = rawText.replace(/[^a-zA-Z \n]/g, '')
 
     setFixedImages((prevFixed) => {
       const newFixed = {}
@@ -848,12 +846,45 @@ function PrintPage({ assetsByLetter, onInputChange }) {
     onInputChange?.(sanitized)
   }
 
+  const handleTextInput = (event) => {
+    applyText(event.target.value)
+  }
+
+  const handleGeneratePoem = async () => {
+    if (!aiPrompt.trim() || aiLoading) return
+
+    setAiLoading(true)
+    try {
+      const response = await fetch('/api/generate-poem', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: aiPrompt }),
+      })
+
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}))
+        throw new Error(data.error || `Server error ${response.status}`)
+      }
+
+      const { poem } = await response.json()
+      if (!poem) throw new Error('Empty response')
+      applyText(poem)
+      setAnimatingPoem(true)
+      setCapsuleExpanded(false)
+    } catch (err) {
+      console.error('AI generation failed:', err)
+      alert('生成失败，请重试')
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
   const collageLines = useMemo(
     () => buildCollageLines(inputText, fixedImages),
     [inputText, fixedImages],
   )
 
-  // 内容溢出时等比缩小
+  // 内容宽度溢出时等比缩小（仅按宽度缩放，高度溢出由滚动处理）
   // 同时监听卡片（previewRef）和内容（contentRef）：
   //   - 卡片缩小（键盘弹起）→ 重算 scale
   //   - 内容扩展（图片加载完）→ 重算 scale
@@ -862,15 +893,29 @@ function PrintPage({ assetsByLetter, onInputChange }) {
     const content = contentRef.current
     if (!container || !content) return
 
+    const LINE_H = 58
+
     const recalc = () => {
-      const cW = container.clientWidth
-      const cH = container.clientHeight
-      // transform 不影响 scrollWidth/offsetWidth，可直接读取真实展开尺寸
+      // 减去容器 padding，得到真实可用内容区域
+      const cs = getComputedStyle(container)
+      const cW = container.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+      const cH = container.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
+      // transform 不影响 scrollWidth，可直接读取真实展开尺寸
       const contentW = content.scrollWidth
-      const contentH = content.scrollHeight
       const scaleX = contentW > cW ? cW / contentW : 1
-      const scaleY = contentH > cH ? cH / contentH : 1
-      setScale(Math.min(scaleX, scaleY))
+      setScale(scaleX)
+
+      // 计算填满可见区域所需的最小行数，补充额外空行使横线铺满屏幕
+      const minContentH = cH / scaleX          // 缩放前需要的最小内容高度
+      const minLines = Math.ceil(minContentH / LINE_H)
+      setExtraLineCount(Math.max(0, minLines - collageLines.length))
+
+      // transform: scale() 不改变文档流占位。先重置高度读取自然尺寸，
+      // 再用负 margin 收回缩放后多余的空白，让滚动范围精确匹配视觉高度。
+      content.style.height = 'auto'
+      const contentH = content.scrollHeight
+      content.style.height = `${contentH}px`
+      content.style.marginBottom = `${contentH * (scaleX - 1)}px`
     }
 
     recalc()
@@ -882,56 +927,121 @@ function PrintPage({ assetsByLetter, onInputChange }) {
     return () => observer.disconnect()
   }, [collageLines, textAlign, canvasRatio])
 
+  // 诗歌生成动画完成后自动重置
+  useEffect(() => {
+    if (!animatingPoem) return
+    const totalTiles = collageLines.reduce((sum, line) =>
+      sum + line.filter(i => i.type !== 'space').length, 0)
+    const timer = setTimeout(() => setAnimatingPoem(false), totalTiles * 15 + 650)
+    return () => clearTimeout(timer)
+  }, [animatingPoem, collageLines])
+
   const hasInput = inputText.trim().length > 0
 
-  const handleDownload = async () => {
+  // 展开输入框时自动聚焦 textarea
+  useEffect(() => {
+    if (capsuleExpanded && promptInputRef.current) {
+      // 延迟一帧让过渡动画开始后再聚焦，避免移动端键盘弹起时打断动画
+      requestAnimationFrame(() => promptInputRef.current?.focus())
+    }
+  }, [capsuleExpanded])
+
+  // 监听滚动区域，内容滚到工具栏下方时添加背景模糊
+  useEffect(() => {
+    const wrap = wrapRef.current
+    if (!wrap) return
+    const onScroll = () => setToolbarScrolled(wrap.scrollTop > 0)
+    wrap.addEventListener('scroll', onScroll, { passive: true })
+    return () => wrap.removeEventListener('scroll', onScroll)
+  }, [hasInput])
+
+  // 清空所有内容，回到空输入框状态
+  const handleClear = () => {
+    setInputText('')
+    setFixedImages({})
+    setAiPrompt('')
+    setScale(1)
+    onInputChange?.('')
+  }
+
+  // 生成分享图片并弹出分享页
+  const handleShare = async () => {
     if (!hasInput) return
 
     const { downloadW: CANVAS_W, downloadH: CANVAS_H } = currentRatio
 
-    // Step 1：以自然尺寸渲染内容（含 padding，内容已按 textAlign 排版）
     const naturalBlob = await generateCollageBlob(collageLines, textAlign)
     const naturalUrl = URL.createObjectURL(naturalBlob)
 
     try {
       const naturalImg = await loadImage(naturalUrl)
 
-      // Step 2：计算缩放比例，使内容完整放入目标画布
       const fitScale = Math.min(CANVAS_W / naturalImg.width, CANVAS_H / naturalImg.height)
       const scaledW = Math.round(naturalImg.width * fitScale)
       const scaledH = Math.round(naturalImg.height * fitScale)
 
-      // Step 3：合成目标比例白色画布，按对齐方式定位内容
       const canvas = document.createElement('canvas')
       canvas.width = CANVAS_W
       canvas.height = CANVAS_H
       const ctx = canvas.getContext('2d')
 
-      ctx.fillStyle = '#ffffff'
+      ctx.fillStyle = '#FAF9F2'
       ctx.fillRect(0, 0, CANVAS_W, CANVAS_H)
 
-      // 水平方向：左对齐贴左，右对齐贴右，居中居中
+      // 外层画布也绘制信纸横线，铺满整个画布
+      const outerRowH = 58 * 3  // 与 generateCollageBlob 一致
+      ctx.strokeStyle = 'rgba(170, 150, 120, 0.15)'
+      ctx.lineWidth = 3
+      for (let ly = outerRowH; ly < CANVAS_H; ly += outerRowH) {
+        ctx.beginPath()
+        ctx.moveTo(0, ly)
+        ctx.lineTo(CANVAS_W, ly)
+        ctx.stroke()
+      }
+
       let drawX
       if (textAlign === 'left') drawX = 0
       else if (textAlign === 'right') drawX = CANVAS_W - scaledW
       else drawX = Math.round((CANVAS_W - scaledW) / 2)
 
-      // 竖直方向：始终居中
       const drawY = Math.round((CANVAS_H - scaledH) / 2)
-
       ctx.drawImage(naturalImg, drawX, drawY, scaledW, scaledH)
 
       const outBlob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
-      const url = URL.createObjectURL(outBlob)
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = 'collage.png'
-      document.body.appendChild(anchor)
-      anchor.click()
-      anchor.remove()
-      URL.revokeObjectURL(url)
+      const previewUrl = URL.createObjectURL(outBlob)
+      setShareBlob(outBlob)
+      setShareImageUrl(previewUrl)
     } finally {
       URL.revokeObjectURL(naturalUrl)
+    }
+  }
+
+  const handleCloseShare = () => {
+    if (shareImageUrl) URL.revokeObjectURL(shareImageUrl)
+    setShareImageUrl(null)
+    setShareBlob(null)
+  }
+
+  const handleSaveImage = () => {
+    if (!shareImageUrl) return
+    const anchor = document.createElement('a')
+    anchor.href = shareImageUrl
+    anchor.download = 'collage-poem.png'
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+  }
+
+  const handleNativeShare = async () => {
+    if (!shareBlob) return
+    try {
+      const file = new File([shareBlob], 'collage-poem.png', { type: 'image/png' })
+      await navigator.share({ files: [file], title: aiPrompt || '我的拼贴诗' })
+    } catch (err) {
+      if (err.name !== 'AbortError') {
+        // 不支持分享文件时回退为保存
+        handleSaveImage()
+      }
     }
   }
 
@@ -940,149 +1050,328 @@ function PrintPage({ assetsByLetter, onInputChange }) {
     await downloadPNGSequence(inputText, fixedImages, textAlign)
   }
 
+  let flatTileIdx = 0
+
   return (
     <main className="page-print">
-      {/* 顶部工具栏 */}
-      <header className="print-toolbar">
-        <button type="button" className="back-home-button" onClick={() => navigate('/')} aria-label="返回首页">
-          <img src={iconArrowLeft} width={20} height={20} alt="" aria-hidden="true" />
-        </button>
-
-        {/* 画布比例切换 */}
-        <div className="align-controls" role="group" aria-label="画布比例">
-          <span
-            className="align-indicator"
-            style={{
-              transform: `translateX(${RATIO_OPTIONS.findIndex((r) => r.key === canvasRatio) * 30}px)`,
-            }}
-            aria-hidden="true"
-          />
-          {RATIO_OPTIONS.map((ratio) => (
-            <button
-              key={ratio.key}
-              type="button"
-              className={`align-button ${canvasRatio === ratio.key ? 'is-active' : ''}`}
-              onClick={() => setCanvasRatio(ratio.key)}
-              aria-label={`比例 ${ratio.key}`}
-            >
-              <img src={ratio.icon} width={18} height={18} alt="" aria-hidden="true" />
-            </button>
-          ))}
-        </div>
-
-        {/* 文字对齐切换 */}
-        <div className="align-controls" role="group" aria-label="拼贴对齐方式">
-          <span
-            className="align-indicator"
-            style={{
-              transform: `translateX(${textAlign === 'left' ? 0 : textAlign === 'center' ? 30 : 60}px)`,
-            }}
-            aria-hidden="true"
-          />
-          <button
-            type="button"
-            className={`align-button ${textAlign === 'left' ? 'is-active' : ''}`}
-            onClick={() => setTextAlign('left')}
-            aria-label="左对齐"
-          >
-            <img src={iconAlignLeft} width={18} height={18} alt="" aria-hidden="true" />
+      {/* 顶部工具栏：仅在有内容时显示，悬浮于页面最顶部 */}
+      {hasInput && (
+        <header className={`print-toolbar${toolbarScrolled ? ' toolbar-scrolled' : ''}`}>
+          {/* 左侧：圆形关闭按钮 */}
+          <button type="button" className="print-circle-btn" onClick={handleClear} aria-label="关闭">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
           </button>
-          <button
-            type="button"
-            className={`align-button ${textAlign === 'center' ? 'is-active' : ''}`}
-            onClick={() => setTextAlign('center')}
-            aria-label="居中"
-          >
-            <img src={iconAlignCenter} width={18} height={18} alt="" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className={`align-button ${textAlign === 'right' ? 'is-active' : ''}`}
-            onClick={() => setTextAlign('right')}
-            aria-label="右对齐"
-          >
-            <img src={iconAlignRight} width={18} height={18} alt="" aria-hidden="true" />
-          </button>
-        </div>
-        <button
-          type="button"
-          className="download-button"
-          onClick={handleDownload}
-          disabled={!hasInput}
-          aria-label="Save"
-        >
-          Save
-        </button>
-      </header>
 
-      {/* 预览区：正方形白色卡片，内容溢出时等比缩小 */}
-      <section className="print-preview-wrap" ref={wrapRef} aria-label="拼贴结果区域">
-        <div
-          className="print-preview-card"
-          ref={previewRef}
-          style={{
-            aspectRatio: `${currentRatio.w} / ${currentRatio.h}`,
-            width: cardWidth ? `${cardWidth}px` : undefined,
-            justifyContent:
-              textAlign === 'left' ? 'flex-start'
-              : textAlign === 'right' ? 'flex-end'
-              : 'center',
-          }}
-        >
-          <div
-            ref={contentRef}
-            className="collage-output"
-            style={{
-              transform: `scale(${scale})`,
-              transformOrigin:
-                textAlign === 'left' ? 'left center'
-                : textAlign === 'right' ? 'right center'
-                : 'center center',
-            }}
-          >
-            {collageLines.map((line, lineIndex) => (
-              <div
-                key={`line-${lineIndex}`}
-                className={`collage-line ${
-                  textAlign === 'center'
-                    ? 'align-center'
-                    : textAlign === 'right'
-                      ? 'align-right'
-                      : 'align-left'
-                }`}
+          {/* 中间胶囊：画幅比例 + 对齐方式 */}
+          <div className="print-toolbar-capsule">
+            {/* 画幅比例 */}
+            <div className="toolbar-dropdown-wrap">
+              <button
+                type="button"
+                className="toolbar-capsule-btn"
+                onClick={() => { setShowRatioMenu((v) => !v); setShowAlignMenu(false) }}
+                aria-label="画幅比例"
               >
-                {line.length === 0 ? <span className="collage-line-empty" /> : null}
-                {line.map((item) => {
-                  if (item.type === 'space') {
-                    return <span key={item.key} className="collage-space" aria-hidden="true" />
-                  }
-                  if (item.image) {
-                    return <img key={item.key} className="collage-tile-image" src={item.image} alt={`${item.value} 素材`} />
-                  }
-                  return (
-                    <span key={item.key} className="collage-tile-placeholder">
-                      {item.value}
-                    </span>
-                  )
-                })}
+                <img src={currentRatio.icon} width={18} height={18} alt="" aria-hidden="true" />
+              </button>
+              {showRatioMenu && (
+                <>
+                  <div className="toolbar-dropdown-backdrop" onClick={() => setShowRatioMenu(false)} />
+                  <div className="toolbar-dropdown-menu">
+                    <div className="toolbar-dropdown-group">
+                      {RATIO_OPTIONS.map((ratio) => (
+                        <button
+                          key={ratio.key}
+                          type="button"
+                          className={`toolbar-dropdown-item${canvasRatio === ratio.key ? ' is-active' : ''}`}
+                          onClick={() => { setCanvasRatio(ratio.key); setShowRatioMenu(false) }}
+                        >
+                          <img src={ratio.icon} width={18} height={18} alt="" aria-hidden="true" />
+                          <span>{ratio.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* 对齐方式 */}
+            <div className="toolbar-dropdown-wrap">
+              <button
+                type="button"
+                className="toolbar-capsule-btn"
+                onClick={() => { setShowAlignMenu((v) => !v); setShowRatioMenu(false) }}
+                aria-label="对齐方式"
+              >
+                <img
+                  src={textAlign === 'left' ? iconAlignLeft : textAlign === 'right' ? iconAlignRight : iconAlignCenter}
+                  width={18} height={18} alt="" aria-hidden="true"
+                />
+              </button>
+              {showAlignMenu && (
+                <>
+                  <div className="toolbar-dropdown-backdrop" onClick={() => setShowAlignMenu(false)} />
+                  <div className="toolbar-dropdown-menu">
+                    <div className="toolbar-dropdown-group">
+                      <button
+                        type="button"
+                        className={`toolbar-dropdown-item${textAlign === 'left' ? ' is-active' : ''}`}
+                        onClick={() => { setTextAlign('left'); setShowAlignMenu(false) }}
+                      >
+                        <img src={iconAlignLeft} width={18} height={18} alt="" aria-hidden="true" />
+                        <span>左对齐</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`toolbar-dropdown-item${textAlign === 'center' ? ' is-active' : ''}`}
+                        onClick={() => { setTextAlign('center'); setShowAlignMenu(false) }}
+                      >
+                        <img src={iconAlignCenter} width={18} height={18} alt="" aria-hidden="true" />
+                        <span>居中</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`toolbar-dropdown-item${textAlign === 'right' ? ' is-active' : ''}`}
+                        onClick={() => { setTextAlign('right'); setShowAlignMenu(false) }}
+                      >
+                        <img src={iconAlignRight} width={18} height={18} alt="" aria-hidden="true" />
+                        <span>右对齐</span>
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* 右侧：圆形分享按钮 */}
+          <button
+            type="button"
+            className="print-circle-btn"
+            onClick={handleShare}
+            disabled={!hasInput}
+            aria-label="分享"
+          >
+            <img src={iconShareNew} width={20} height={20} alt="" aria-hidden="true" />
+          </button>
+        </header>
+      )}
+
+      {hasInput ? (
+        <>
+          {/* 预览区 */}
+          <section className="print-preview-wrap" ref={wrapRef} aria-label="拼贴结果区域">
+            <div
+              className="print-preview-card"
+              ref={previewRef}
+              style={{
+                justifyContent:
+                  textAlign === 'left' ? 'flex-start'
+                  : textAlign === 'right' ? 'flex-end'
+                  : 'center',
+              }}
+            >
+              <div
+                ref={contentRef}
+                className="collage-output"
+                style={{
+                  transform: `scale(${scale})`,
+                  transformOrigin:
+                    textAlign === 'left' ? 'left top'
+                    : textAlign === 'right' ? 'right top'
+                    : 'center top',
+                }}
+              >
+                {collageLines.map((line, lineIndex) => (
+                  <div
+                    key={`line-${lineIndex}`}
+                    className={`collage-line ${
+                      textAlign === 'center'
+                        ? 'align-center'
+                        : textAlign === 'right'
+                          ? 'align-right'
+                          : 'align-left'
+                    }`}
+                  >
+                    {line.length === 0 ? <span className="collage-line-empty" /> : null}
+                    {line.map((item) => {
+                      if (item.type === 'space') {
+                        return <span key={item.key} className="collage-space" aria-hidden="true" />
+                      }
+                      const tIdx = flatTileIdx++
+                      const animCls = animatingPoem ? ' tile-animate-in' : ''
+                      const animStyle = animatingPoem ? {
+                        '--fly-x': (tIdx * 73 + 41) % 161 - 80,
+                        '--fly-y': (tIdx * 137 + 59) % 161 - 80,
+                        '--fly-r': (tIdx * 37 + 17) % 61 - 30,
+                        animationDelay: `${tIdx * 15}ms`,
+                      } : undefined
+                      if (item.image) {
+                        return <img key={item.key} className={`collage-tile-image${animCls}`} style={animStyle} src={item.image} alt={`${item.value} 素材`} />
+                      }
+                      return (
+                        <span key={item.key} className={`collage-tile-placeholder${animCls}`} style={animStyle}>
+                          {item.value}
+                        </span>
+                      )
+                    })}
+                  </div>
+                ))}
+                {/* 额外空行：填满可见区域，让横线铺满整个信纸 */}
+                {extraLineCount > 0 && Array.from({ length: extraLineCount }, (_, i) => (
+                  <div key={`extra-${i}`} className="collage-line collage-line-filler" />
+                ))}
               </div>
-            ))}
+            </div>
+          </section>
+
+          {/* 底部胶囊/展开输入：两个元素始终存在，通过 CSS 过渡切换 */}
+          <div className={`print-input-bar${capsuleExpanded ? ' is-expanded' : ''}`}>
+            {/* 胶囊形式 */}
+            <div className="print-input-capsule" onClick={() => setCapsuleExpanded(true)} role="button" tabIndex={0}>
+              <span className="capsule-text">{aiPrompt || '换个主题试试…'}</span>
+              <span className="capsule-icon">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                  <path d="M19.43 20.9898H4.56998C4.06998 20.9898 3.66998 20.5898 3.66998 20.0898C3.66998 19.5898 4.06998 19.1898 4.56998 19.1898H19.43C19.93 19.1898 20.33 19.5898 20.33 20.0898C20.33 20.5898 19.93 20.9898 19.43 20.9898ZM9.46998 17.6598C10.1 17.5898 10.69 17.2998 11.14 16.8498L20.12 7.78978C21.2382 6.67153 21.2382 4.80804 20.12 3.68979C18.99 2.55979 17.15 2.55979 16.02 3.68979L7.01998 12.7698C6.57998 13.2098 6.29998 13.7998 6.22998 14.4198L6.02998 16.1998C5.97998 16.6598 6.13998 17.1098 6.45998 17.4398C6.74998 17.7198 7.12998 17.8798 7.51998 17.8798C8.16727 17.8798 8.82812 17.7391 9.46998 17.6598ZM18.84 4.97979C19.2638 5.40361 19.2658 6.12374 18.83 6.53979L9.84998 15.5998C9.68998 15.7598 9.47998 15.8598 9.25998 15.8798L7.85998 16.0398L8.01998 14.6298C8.03998 14.4098 8.13998 14.1998 8.29998 14.0498L17.29 4.97979C17.72 4.54979 18.42 4.54979 18.84 4.97979Z" fill="currentColor" fillOpacity="0.8" />
+                </svg>
+              </span>
+            </div>
+            {/* 展开输入 */}
+            <div className="print-input-wrap">
+              <textarea
+                ref={promptInputRef}
+                className="ai-prompt-input"
+                placeholder="请输入"
+                value={aiPrompt}
+                onChange={(e) => setAiPrompt(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); handleGeneratePoem() } }}
+                disabled={aiLoading}
+                rows={3}
+              />
+              <div className="ai-prompt-actions">
+                <button type="button" className="capsule-collapse-btn" onClick={() => setCapsuleExpanded(false)} aria-label="收起">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className="ai-generate-btn"
+                  onClick={handleGeneratePoem}
+                  disabled={aiLoading || !aiPrompt.trim()}
+                  aria-label="生成"
+                >
+                  {aiLoading ? (
+                    <span className="ai-btn-loading" />
+                  ) : (
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <line x1="12" y1="19" x2="12" y2="5" />
+                      <polyline points="5 12 12 5 19 12" />
+                    </svg>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          {/* 顶部栏：返回 + 标题 */}
+          <header className="print-default-header">
+            <button type="button" className="print-circle-btn" onClick={() => navigate('/')} aria-label="返回首页">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="15 18 9 12 15 6" />
+              </svg>
+            </button>
+            <h1 className="print-page-title">生活印诗机</h1>
+            {/* 右侧占位，保持标题居中 */}
+            <span className="print-header-spacer" />
+          </header>
+
+          {/* 居中布局：提示 + 输入框 */}
+          <div className="print-center-layout">
+            <div className="print-empty-hint">
+              <p className="print-empty-icon">✦</p>
+              <p className="print-empty-text">将生活碎片演变成诗</p>
+            </div>
+            <div className="print-input-wrap print-input-centered">
+              <textarea
+                className="ai-prompt-input"
+                placeholder="请输入"
+                value={aiPrompt}
+                onChange={(e) => setAiPrompt(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); handleGeneratePoem() } }}
+                disabled={aiLoading}
+                rows={2}
+              />
+              <div className="ai-prompt-actions">
+                <button
+                  type="button"
+                  className="ai-generate-btn"
+                  onClick={handleGeneratePoem}
+                  disabled={aiLoading || !aiPrompt.trim()}
+                  aria-label="生成"
+                >
+                  {aiLoading ? (
+                    <span className="ai-btn-loading" />
+                  ) : (
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <line x1="12" y1="19" x2="12" y2="5" />
+                      <polyline points="5 12 12 5 19 12" />
+                    </svg>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* 分享浮窗：全屏上下布局 */}
+      {shareImageUrl && (
+        <div className="share-overlay">
+          <button type="button" className="share-close-btn" onClick={handleCloseShare} aria-label="关闭">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+
+          {/* 上部：预览图 */}
+          <div className="share-image-wrap">
+            <img className="share-image" src={shareImageUrl} alt="拼贴诗预览" />
+          </div>
+
+          {/* 下部：提示 + 操作按钮 */}
+          <div className="share-bottom">
+            <p className="share-hint">长按图片保存到相册</p>
+            <div className="share-actions">
+              <button type="button" className="share-action-btn" onClick={handleSaveImage}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                <span>保存图片</span>
+              </button>
+              {typeof navigator !== 'undefined' && navigator.share && (
+                <button type="button" className="share-action-btn" onClick={handleNativeShare}>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" />
+                    <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                    <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+                  </svg>
+                  <span>分享给好友</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
-      </section>
-
-      {/* 底部输入框 */}
-      <div className="print-input-bar">
-        <div className="print-input-wrap">
-          <textarea
-            className="print-input-textarea"
-            value={inputText}
-            onChange={handleTextInput}
-            placeholder="Type letters (A–Z), supports multiple lines"
-            rows={2}
-          />
-        </div>
-      </div>
+      )}
     </main>
   )
 }
@@ -1101,7 +1390,7 @@ function FooterPrintButton() {
         className="print-button"
         onClick={() => navigate('/print')}
       >
-        GO PRINT!
+        去拼贴！
       </button>
     </footer>
   )

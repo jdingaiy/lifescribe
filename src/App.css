@@ -17,31 +17,96 @@
   100% { background-position: 0% 0%, 100% 100%, 50% 0%; }
 }
 
-/* ── Print 页整体布局：全屏，flex 列，toolbar + 预览 + 底部输入框 ── */
+/* ── 页面切换入场动画 ── */
+@keyframes slide-from-center {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-35vh));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fade-slide-down {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fade-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* ── Print 页整体布局：全屏，flex 列，动态渐变始终在最底层 ── */
 .page-print {
   position: fixed;
   inset: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  /* 三层弥散光晕：红 / 橙 / 黄，叠在暖白底色上 */
   background:
-    radial-gradient(ellipse 70% 55% at var(--p1x, 15%) var(--p1y, 20%), rgba(255, 90, 60, 0.28) 0%, transparent 70%),
-    radial-gradient(ellipse 60% 65% at var(--p2x, 85%) var(--p2y, 75%), rgba(255, 190, 50, 0.24) 0%, transparent 70%),
-    radial-gradient(ellipse 55% 50% at var(--p3x, 60%) var(--p3y, 10%), rgba(255, 140, 50, 0.2) 0%, transparent 65%),
-    #fdf6ee;
+    radial-gradient(ellipse 70% 55% at var(--p1x, 15%) var(--p1y, 20%), rgba(255, 140, 120, 0.18) 0%, transparent 70%),
+    radial-gradient(ellipse 60% 65% at var(--p2x, 85%) var(--p2y, 75%), rgba(255, 210, 120, 0.16) 0%, transparent 70%),
+    radial-gradient(ellipse 55% 50% at var(--p3x, 60%) var(--p3y, 10%), rgba(255, 180, 110, 0.13) 0%, transparent 65%),
+    #fefaf5;
   background-size: 220% 220%, 220% 220%, 220% 220%, auto;
   animation: bg-aurora 14s ease-in-out infinite;
 }
 
-/* 顶部工具栏：透明，不遮背景光晕 */
+/* 顶部工具栏 */
 .print-toolbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 16px;
-  flex-shrink: 0;
+  justify-content: space-between;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 12px;
   background: transparent;
+  animation: fade-slide-down 0.4s cubic-bezier(.4,0,.2,1) backwards;
+}
+/* 工具栏背景模糊层：滚动内容经过时提供毛玻璃效果 */
+.print-toolbar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: -20px;
+  z-index: -1;
+  background: rgba(250, 249, 242, 0.60);
+  background: color(display-p3 0.98 0.976 0.949 / 0.60);
+  backdrop-filter: blur(40px) saturate(1.8);
+  -webkit-backdrop-filter: blur(40px) saturate(1.8);
+  -webkit-mask-image: linear-gradient(to bottom, black 0%, black calc(100% - 20px), transparent 100%);
+  mask-image: linear-gradient(to bottom, black 0%, black calc(100% - 20px), transparent 100%);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.print-toolbar.toolbar-scrolled::before {
+  opacity: 1;
 }
 
 .print-toolbar .back-home-button {
@@ -49,74 +114,629 @@
   margin-right: auto;
 }
 
-.print-toolbar .align-controls {
-  flex-shrink: 0;
-}
-
-.download-button {
-  border: none;
-  border-radius: 8px;
-  height: 36px;
-  padding: 0 16px;
-  font-size: 15px;
-  font-weight: 600;
-  color: #fff;
-  background: #111;
+/* 圆形按钮公共样式 */
+.print-circle-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid #FFF;
+  border: 1px solid color(display-p3 1 1 1);
+  background: rgba(255, 255, 255, 0.55);
+  background: color(display-p3 1 1 1 / 0.55);
+  backdrop-filter: blur(40px) saturate(1.8);
+  -webkit-backdrop-filter: blur(40px) saturate(1.8);
+  box-shadow: 0 4px 28px 0 rgba(0, 0, 0, 0.06);
+  box-shadow: 0 4px 28px 0 color(display-p3 0 0 0 / 0.06);
   cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: opacity 0.15s;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  line-height: 0;
+  color: rgba(0, 0, 0, 0.8);
+  flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.15s;
 }
 
-.download-button:disabled {
+.print-circle-btn:hover {
+  opacity: 0.7;
+}
+
+.print-circle-btn:disabled {
   opacity: 0.35;
   cursor: default;
 }
 
-/* 预览区：撑满剩余空间，内容居中 */
+/* 中间胶囊容器
+   backdrop-filter 放在 ::before 伪元素上，避免创建合成层隔离子级下拉菜单的 backdrop-filter */
+.print-toolbar-capsule {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  border-radius: 22px;
+  border: 1px solid #FFF;
+  border: 1px solid color(display-p3 1 1 1);
+  background: transparent;
+  box-shadow: 0 4px 28px 0 rgba(0, 0, 0, 0.06);
+  box-shadow: 0 4px 28px 0 color(display-p3 0 0 0 / 0.06);
+  padding: 0 4px;
+  gap: 8px;
+}
+.print-toolbar-capsule::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: rgba(255, 255, 255, 0.55);
+  background: color(display-p3 1 1 1 / 0.55);
+  backdrop-filter: blur(40px) saturate(1.8);
+  -webkit-backdrop-filter: blur(40px) saturate(1.8);
+  pointer-events: none;
+}
+
+.toolbar-capsule-btn {
+  width: 36px;
+  height: 36px;
+  border: none;
+  background: transparent;
+  border-radius: 50%;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  color: #555;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s, opacity 0.15s;
+}
+
+.toolbar-capsule-btn:hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.toolbar-capsule-btn:active {
+  opacity: 0.7;
+}
+
+.toolbar-capsule-divider {
+  width: 1px;
+  height: 20px;
+  background: rgba(0, 0, 0, 0.1);
+  flex-shrink: 0;
+}
+
+/* 下拉菜单容器 */
+.toolbar-dropdown-wrap {
+  position: relative;
+}
+
+/* 下拉菜单透明遮罩层：点击关闭 */
+.toolbar-dropdown-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+}
+
+/* 下拉菜单面板：磨砂玻璃 */
+.toolbar-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(255, 255, 255, 0.55);
+  background: color(display-p3 1 1 1 / 0.55);
+  backdrop-filter: blur(40px) saturate(1.8);
+  -webkit-backdrop-filter: blur(40px) saturate(1.8);
+  border-radius: 16px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+  padding: 6px;
+  z-index: 10;
+  display: flex;
+  gap: 4px;
+  animation: dropdown-fade-in 0.15s ease-out;
+}
+
+/* 下拉菜单分组列 */
+.toolbar-dropdown-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 100px;
+}
+
+@keyframes dropdown-fade-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(-4px); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+/* 下拉菜单选项 */
+.toolbar-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: none;
+  background: transparent;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 14px;
+  font-family: inherit;
+  color: #333;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.toolbar-dropdown-item:hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.toolbar-dropdown-item.is-active {
+  background: rgba(0, 0, 0, 0.06);
+  font-weight: 600;
+  color: #111;
+}
+
+.toolbar-dropdown-item img {
+  opacity: 0.7;
+  filter: brightness(0);
+}
+
+.toolbar-dropdown-item.is-active img {
+  opacity: 1;
+}
+
+/* 下拉菜单分区标签 */
+.toolbar-dropdown-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.35);
+  padding: 6px 14px 2px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* 下拉菜单竖向分隔线 */
+.toolbar-dropdown-divider {
+  display: block;
+  width: 1px;
+  align-self: stretch;
+  background: rgba(0, 0, 0, 0.06);
+  margin: 8px 0;
+}
+
+/* 预览区：撑满剩余空间，顶部透出底层渐变并平滑过渡 */
 .print-preview-wrap {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;          /* Firefox */
+  -ms-overflow-style: none;       /* IE / Edge */
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(250, 249, 242, 0.6) 15%,
+    #FAF9F2 30%
+  );
+  animation: fade-in 0.5s cubic-bezier(.4,0,.2,1) both;
+}
+.print-preview-wrap::-webkit-scrollbar {
+  display: none;                  /* Chrome / Safari */
+}
+
+/* 预览容器：填满预览区 */
+.print-preview-card {
+  width: 100%;
+  min-height: 100%;
+  overflow: visible;
+  display: flex;
+  align-items: flex-start;
+  position: relative;
+  padding: 120px 24px 14px;
+  box-sizing: border-box;
+}
+
+/* 主题回显标签：预览区左上方，加粗大字，不透明背景覆盖底层渐变 */
+.print-theme-label {
+  flex-shrink: 0;
+  text-align: left;
+  font-size: 20px;
+  font-weight: 700;
+  color: rgba(0, 0, 0, 0.75);
+  padding: 4px 16px 0;
+  background: #FAF9F2;
+  margin-bottom: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 90%;
+  margin: 0;
+  letter-spacing: 0.01em;
+  line-height: 1.3;
+}
+
+/* 默认页顶部栏：返回按钮 + 标题 */
+.print-default-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 12px;
+  flex-shrink: 0;
+  animation: fade-in 0.35s ease both;
+}
+
+.print-page-title {
+  flex: 1;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.7);
+  margin: 0;
+  letter-spacing: 0.04em;
+}
+
+/* 右侧占位：与左侧按钮等宽，保持标题居中 */
+.print-header-spacer {
+  width: 44px;
+  flex-shrink: 0;
+}
+
+/* 居中布局：空状态时输入框 + 提示居中 */
+.print-center-layout {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 28px 60px;
+  gap: 24px;
+  animation: fade-slide-up 0.45s cubic-bezier(.4,0,.2,1) both;
+}
+
+/* 空状态提示 */
+.print-empty-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: rgba(0, 0, 0, 0.28);
+  padding: 0;
+}
+
+.print-empty-icon {
+  font-size: 44px;
+  margin: 0;
+  line-height: 1;
+}
+
+.print-empty-text {
+  font-size: 15px;
+  margin: 0;
+  letter-spacing: 0.02em;
+}
+
+/* 居中输入框：80% 透明度白底 + 背景模糊磨砂 */
+.print-input-wrap.print-input-centered {
+  width: 100%;
+  max-width: 400px;
+}
+
+
+/* ── 分享弹层 ── */
+/* 分享浮窗：全屏上下布局 */
+.share-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: rgba(0, 0, 0, 0.85);
+  display: flex;
+  flex-direction: column;
+  animation: sheet-overlay-in 0.2s ease both;
+}
+
+/* 关闭按钮悬浮右上角 */
+.share-close-btn {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  right: 16px;
+  border: none;
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: rgba(255, 255, 255, 0.8);
+  z-index: 2;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s;
+}
+
+.share-close-btn:active {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+/* 上部：预览图，占满剩余空间 */
+.share-image-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 24px 16px;
+}
+
+.share-image {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  display: block;
+  border-radius: 12px;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.35);
+}
+
+/* 下部：操作区 */
+.share-bottom {
+  flex-shrink: 0;
+  padding: 12px 20px calc(env(safe-area-inset-bottom, 0px) + 20px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.share-hint {
+  margin: 0;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.share-actions {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+}
+
+.share-action-btn {
   flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
-  overflow: hidden;
+  gap: 6px;
+  padding: 14px 0;
+  border: none;
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s;
 }
 
-/* 预览卡片：宽度由 JS 精确计算并写入 inline style，aspect-ratio 控制高度 */
-.print-preview-card {
-  /* 默认 1:1，会被内联 style 覆盖 */
-  aspect-ratio: 1 / 1;
-  /* 宽度过渡：键盘弹起 → wrap 缩小 → cardWidth 更新 → 平滑收缩 */
-  transition: width 0.25s ease;
-  background: #fff;
-  border-radius: 4px;
-  box-shadow: 0 4px 28px rgba(180, 80, 40, 0.12), 0 1px 6px rgba(0,0,0,0.06);
-  overflow: hidden;
+.share-action-btn:active {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+/* 底部输入框区域：始终悬浮在页面底部，grid 让子元素叠层 */
+.print-input-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 12;
+  padding: 0 16px calc(env(safe-area-inset-bottom, 0px) + 20px);
+  display: grid;              /* 子元素共享同一格，自然叠层 */
+  animation: slide-from-center 0.55s cubic-bezier(.4,0,.2,1) backwards;
+}
+
+.print-input-bar > * {
+  grid-area: 1 / 1;           /* 所有子元素占同一格 */
+  align-self: end;            /* 贴底对齐 */
+}
+
+/* 胶囊输入框：磨砂玻璃质感 */
+.print-input-capsule {
   display: flex;
   align-items: center;
-  justify-content: center;
-  position: relative;
-}
-
-/* 底部输入框区域：透明，磨砂质感在输入框本身 */
-.print-input-bar {
-  flex-shrink: 0;
-  padding: 10px 16px 24px;
-  background: transparent;
-}
-
-/* 包裹 textarea：半透明白色 + 磨砂 + 细边框 */
-.print-input-wrap {
+  gap: 8px;
   border-radius: 16px;
+  border: 1px solid #FFF;
+  border: 1px solid color(display-p3 1 1 1);
+  background: rgba(255, 255, 255, 0.55);
+  background: color(display-p3 1 1 1 / 0.55);
+  backdrop-filter: blur(40px) saturate(1.8);
+  -webkit-backdrop-filter: blur(40px) saturate(1.8);
+  box-shadow: 0 4px 28px 0 rgba(0, 0, 0, 0.06);
+  box-shadow: 0 4px 28px 0 color(display-p3 0 0 0 / 0.06);
+  padding: 10px 14px 10px 18px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.28s cubic-bezier(.4,0,.2,1),
+              transform 0.28s cubic-bezier(.4,0,.2,1),
+              visibility 0s linear 0s,
+              background 0.2s;
+}
+
+/* 展开时胶囊淡出下沉，visibility: hidden 确保不阻挡 input-wrap 的 backdrop-filter */
+.print-input-bar.is-expanded .print-input-capsule {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(4px) scale(0.98);
+  pointer-events: none;
+  transition: opacity 0.22s cubic-bezier(.4,0,.2,1),
+              transform 0.22s cubic-bezier(.4,0,.2,1),
+              visibility 0s linear 0.22s;
+}
+
+.print-input-capsule:hover {
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.print-input-capsule:active {
+  background: rgba(255, 255, 255, 0.75);
+}
+
+.capsule-text {
+  flex: 1;
+  font-size: 14px;
+  color: rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.6);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.8);
-  box-shadow: none;
+  text-overflow: ellipsis;
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.capsule-icon {
+  flex-shrink: 0;
+  color: rgba(0, 0, 0, 0.3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 收起按钮 */
+.capsule-collapse-btn {
+  border: none;
+  background: transparent;
+  color: rgba(0, 0, 0, 0.35);
+  padding: 4px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  -webkit-tap-highlight-color: transparent;
+  margin-right: auto;
+}
+
+.capsule-collapse-btn:hover {
+  color: rgba(0, 0, 0, 0.6);
+}
+
+/* 输入框外壳：磨砂玻璃质感 */
+.print-input-wrap {
+  border-radius: 24px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border: 1px solid color(display-p3 1 1 1 / 0.6);
+  background: rgba(255, 255, 255, 0.55);
+  background: color(display-p3 1 1 1 / 0.55);
+  backdrop-filter: blur(40px) saturate(1.8);
+  -webkit-backdrop-filter: blur(40px) saturate(1.8);
+  box-shadow: 0 4px 28px 0 rgba(0, 0, 0, 0.06);
+  box-shadow: 0 4px 28px 0 color(display-p3 0 0 0 / 0.06);
+  display: flex;
+  flex-direction: column;
+}
+
+/* 在底部输入栏中，输入框默认隐藏，展开时平滑上浮淡入 */
+/* visibility: hidden 确保收起时不阻挡胶囊的 backdrop-filter */
+.print-input-bar .print-input-wrap {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(10px);
+  pointer-events: none;
+  transition: opacity 0.22s cubic-bezier(.4,0,.2,1),
+              transform 0.22s cubic-bezier(.4,0,.2,1),
+              visibility 0s linear 0.22s;
+}
+
+.print-input-bar.is-expanded .print-input-wrap {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  pointer-events: auto;
+  transition: opacity 0.32s cubic-bezier(.4,0,.2,1) 0.08s,
+              transform 0.32s cubic-bezier(.4,0,.2,1) 0.08s,
+              visibility 0s linear 0s;
+}
+
+/* 多行文本输入框 */
+.ai-prompt-input {
+  border: none;
+  background: transparent;
+  font-size: 15px;
+  font-family: inherit;
+  color: #111;
+  outline: none;
+  padding: 14px 16px 0;
+  min-width: 0;
+  resize: none;
+  line-height: 1.5;
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.ai-prompt-input::placeholder {
+  color: #b0b0b0;
+}
+
+.ai-prompt-input:disabled {
+  opacity: 0.5;
+}
+
+/* 底部操作栏：按钮贴右下，12px 间距与外壳同心圆 */
+.ai-prompt-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 6px 12px 12px 16px;
+  align-items: center;
+}
+
+/* 发送按钮：圆形，与外壳同心圆（外壳 24px = 按钮 18px + 间距 6px） */
+.ai-generate-btn {
+  border: none;
+  background: #111;
+  color: #fff;
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.15s, opacity 0.15s;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ai-generate-btn:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.ai-generate-btn:not(:disabled):active {
+  background: #333;
+}
+
+/* Loading spinner inside generate button */
+.ai-btn-loading {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
 }
 
 .print-input-textarea {
@@ -218,7 +838,7 @@ h1 {
   height: 100%;
   border: 1px dashed #c9c9c9;
   border-radius: 8px;
-  background-color: #fafafa;
+  background-color: #FAF9F2;
 }
 
 .letter-image {
@@ -687,11 +1307,10 @@ h1 {
 .collage-output {
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   align-items: stretch;
-  gap: 8px;
-  padding: 16px;
-  box-sizing: border-box;
+  gap: 0;
+  padding: 0;
   width: max-content;
   min-width: 100%;
   /* 禁止 flex 容器压缩，保持内容自然宽度，scrollWidth 才能读到真实溢出尺寸 */
@@ -703,10 +1322,19 @@ h1 {
   align-items: center;
   gap: 0;
   flex-wrap: nowrap;
-  min-height: 86px;
+  /* 行高 = 素材 42px + 上下各 8px 边距 = 58px */
+  min-height: 58px;
+  height: 58px;
   /* 宽度跟随 collage-output（max-content），让 justify-content 对齐到该宽度内 */
   width: 100%;
   box-sizing: border-box;
+  /* 信纸横线：直接画在每行底部，随 scale() 等比缩放 */
+  border-bottom: 1px solid rgba(170, 150, 120, 0.15);
+}
+
+/* 填充空行：仅显示横线，不参与内容 */
+.collage-line-filler {
+  pointer-events: none;
 }
 
 .collage-line.align-left {
@@ -723,35 +1351,61 @@ h1 {
 
 .collage-line-empty {
   width: 1px;
-  height: 86px;
+  height: 58px;
 }
 
 .collage-tile-image {
   display: inline-block;
   width: auto;
-  height: 86px;
-  max-height: 86px;
+  height: 42px;
+  max-height: 42px;
   object-fit: contain;
 }
 
 .collage-tile-placeholder {
   display: inline-flex;
-  width: 86px;
-  height: 86px;
+  width: 42px;
+  height: 42px;
   border: 1px dashed #bdbdbd;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.5);
   align-items: center;
   justify-content: center;
   font-weight: 600;
-  font-size: 72px;
-  line-height: 86px;
+  font-size: 32px;
+  line-height: 42px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 .collage-space {
   display: inline-block;
-  width: 43px;
-  height: 86px;
+  width: 21px;
+  height: 42px;
+}
+
+/* ── 字母汇聚动画 ── */
+@keyframes tile-fly-in {
+  0% {
+    opacity: 0;
+    transform:
+      translate(
+        calc(var(--fly-x, 0) * 1px),
+        calc(var(--fly-y, 60) * 1px)
+      )
+      scale(0.15)
+      rotate(calc(var(--fly-r, 0) * 1deg));
+  }
+  60% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1.06) rotate(0deg);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.tile-animate-in {
+  animation: tile-fly-in 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
 .text-input-box {
@@ -800,16 +1454,15 @@ h1 {
   flex-shrink: 0;
 }
 
-/* 滑动背景指示器：正方形 */
+/* 滑动背景指示器：圆形，与胶囊外壳同心圆 */
 .align-indicator {
   position: absolute;
-  top: 3px;
-  left: 3px;
-  /* 宽度 = 高度 - padding = 30px，即正方形 */
+  top: 0;
+  left: 0;
   width: 30px;
   height: 30px;
-  background: #111;
-  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.08);
+  border-radius: 50%;
   transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
   pointer-events: none;
   z-index: 0;
@@ -825,8 +1478,8 @@ h1 {
 .align-button {
   border: none;
   background: transparent;
-  border-radius: 6px;
-  /* 正方形按钮：30px × 30px */
+  border-radius: 50%;
+  /* 圆形按钮：30px × 30px */
   width: 30px;
   height: 30px;
   padding: 0;
@@ -859,7 +1512,7 @@ h1 {
 
 .align-button.is-active img {
   opacity: 1;
-  filter: brightness(0) invert(1);
+  filter: brightness(0);
 }
 
 .app-footer {
