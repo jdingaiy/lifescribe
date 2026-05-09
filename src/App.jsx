@@ -1783,48 +1783,33 @@ function PrintPage({ assetsByLetter, onInputChange }) {
   const [canvasRatio, setCanvasRatio] = useState('9/16')
   const [fixedImages, setFixedImages] = useState({})
   const [scale, setScale] = useState(1)
-  const [cardWidth, setCardWidth] = useState(null)
+  const [extraLineCount, setExtraLineCount] = useState(0)
+  const [aiPrompt, setAiPrompt] = useState('')
+  const [aiLoading, setAiLoading] = useState(false)
+  const [animatingPoem, setAnimatingPoem] = useState(false)
+  const [capsuleExpanded, setCapsuleExpanded] = useState(false)
+  const [shareImageUrl, setShareImageUrl] = useState(null)
+  const [shareBlob, setShareBlob] = useState(null)
+  const [showRatioMenu, setShowRatioMenu] = useState(false)
+  const [showAlignMenu, setShowAlignMenu] = useState(false)
+  const [toolbarScrolled, setToolbarScrolled] = useState(false)
   const navigate = useNavigate()
-  const wrapRef = useRef(null)
-  const previewRef = useRef(null)
+  const wrapRef = useRef(null)    // print-preview-wrap
+  const previewRef = useRef(null) // print-preview-card（内容 scale 用）
   const contentRef = useRef(null)
   const promptInputRef = useRef(null) // 底部展开输入框 textarea
 
   const currentRatio = RATIO_OPTIONS.find((r) => r.key === canvasRatio) || RATIO_OPTIONS[0]
 
+  // Print 页挂载时把 body 背景换成暖色（防止键盘弹起时露出灰色），卸载时还原
   useEffect(() => {
     const prev = document.body.style.backgroundColor
     document.body.style.backgroundColor = '#FAF9F2'
     return () => { document.body.style.backgroundColor = prev }
   }, [])
 
-  useEffect(() => {
-    const wrap = wrapRef.current
-    if (!wrap) return
-
-    const pad = 32
-    const { w: rw, h: rh } = currentRatio
-
-    const calc = () => {
-      const availW = wrap.clientWidth - pad
-      const availH = wrap.clientHeight - pad
-      let w = availW
-      if (w * rh / rw > availH) {
-        w = availH * rw / rh
-      }
-      setCardWidth(Math.max(1, Math.floor(w)))
-    }
-
-    calc()
-
-    const observer = new ResizeObserver(calc)
-    observer.observe(wrap)
-
-    return () => observer.disconnect()
-  }, [currentRatio])
-
-  const handleTextInput = (event) => {
-    const sanitized = event.target.value.replace(/[^a-zA-Z \n]/g, '')
+  const applyText = (rawText) => {
+    const sanitized = rawText.replace(/[^a-zA-Z \n]/g, '')
 
     setFixedImages((prevFixed) => {
       const newFixed = {}
@@ -1894,6 +1879,10 @@ function PrintPage({ assetsByLetter, onInputChange }) {
     [inputText, fixedImages],
   )
 
+  // 内容宽度溢出时等比缩小（仅按宽度缩放，高度溢出由滚动处理）
+  // 同时监听卡片（previewRef）和内容（contentRef）：
+  //   - 卡片缩小（键盘弹起）→ 重算 scale
+  //   - 内容扩展（图片加载完）→ 重算 scale
   useEffect(() => {
     const container = previewRef.current
     const content = contentRef.current
@@ -1902,8 +1891,11 @@ function PrintPage({ assetsByLetter, onInputChange }) {
     const LINE_H = 58
 
     const recalc = () => {
-      const cW = container.clientWidth
-      const cH = container.clientHeight
+      // 减去容器 padding，得到真实可用内容区域
+      const cs = getComputedStyle(container)
+      const cW = container.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+      const cH = container.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
+      // transform 不影响 scrollWidth，可直接读取真实展开尺寸
       const contentW = content.scrollWidth
       const scaleX = contentW > cW ? cW / contentW : 1
       setScale(scaleX)
@@ -1924,8 +1916,8 @@ function PrintPage({ assetsByLetter, onInputChange }) {
     recalc()
 
     const observer = new ResizeObserver(recalc)
-    observer.observe(content)
-    observer.observe(container)
+    observer.observe(content)   // 内容尺寸变化（图片加载）
+    observer.observe(container) // 卡片尺寸变化（键盘弹起 / 比例切换）
 
     return () => observer.disconnect()
   }, [collageLines, textAlign, canvasRatio])
@@ -1991,8 +1983,8 @@ function PrintPage({ assetsByLetter, onInputChange }) {
       ctx.fillStyle = '#FAF9F2'
       ctx.fillRect(0, 0, CANVAS_W, CANVAS_H)
 
-      // 外层画布横线（与生成页信纸横线一致）
-      const outerRowH = 58 * 3
+      // 外层画布也绘制信纸横线，铺满整个画布
+      const outerRowH = 58 * 3  // 与 generateCollageBlob 一致
       ctx.strokeStyle = 'rgba(170, 150, 120, 0.15)'
       ctx.lineWidth = 3
       for (let ly = outerRowH; ly < CANVAS_H; ly += outerRowH) {
@@ -2057,110 +2049,26 @@ function PrintPage({ assetsByLetter, onInputChange }) {
 
   return (
     <main className="page-print">
-      <header className="print-toolbar">
-        <button type="button" className="back-home-button" onClick={() => navigate('/')} aria-label="返回首页">
-          <img src={iconArrowLeft} width={20} height={20} alt="" aria-hidden="true" />
-        </button>
-
-        <div className="align-controls" role="group" aria-label="画布比例">
-          <span
-            className="align-indicator"
-            style={{
-              transform: `translateX(${RATIO_OPTIONS.findIndex((r) => r.key === canvasRatio) * 30}px)`,
-            }}
-            aria-hidden="true"
-          />
-          {RATIO_OPTIONS.map((ratio) => (
-            <button
-              key={ratio.key}
-              type="button"
-              className={`align-button ${canvasRatio === ratio.key ? 'is-active' : ''}`}
-              onClick={() => setCanvasRatio(ratio.key)}
-              aria-label={`比例 ${ratio.key}`}
-            >
-              <img src={ratio.icon} width={18} height={18} alt="" aria-hidden="true" />
-            </button>
-          ))}
-        </div>
-
-        <div className="align-controls" role="group" aria-label="拼贴对齐方式">
-          <span
-            className="align-indicator"
-            style={{
-              transform: `translateX(${textAlign === 'left' ? 0 : textAlign === 'center' ? 30 : 60}px)`,
-            }}
-            aria-hidden="true"
-          />
-          <button
-            type="button"
-            className={`align-button ${textAlign === 'left' ? 'is-active' : ''}`}
-            onClick={() => setTextAlign('left')}
-            aria-label="左对齐"
-          >
-            <img src={iconAlignLeft} width={18} height={18} alt="" aria-hidden="true" />
+      {/* 顶部工具栏：仅在有内容时显示，悬浮于页面最顶部 */}
+      {hasInput && (
+        <header className={`print-toolbar${toolbarScrolled ? ' toolbar-scrolled' : ''}`}>
+          {/* 左侧：圆形关闭按钮 */}
+          <button type="button" className="print-circle-btn" onClick={handleClear} aria-label="关闭">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
           </button>
-          <button
-            type="button"
-            className={`align-button ${textAlign === 'center' ? 'is-active' : ''}`}
-            onClick={() => setTextAlign('center')}
-            aria-label="居中"
-          >
-            <img src={iconAlignCenter} width={18} height={18} alt="" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className={`align-button ${textAlign === 'right' ? 'is-active' : ''}`}
-            onClick={() => setTextAlign('right')}
-            aria-label="右对齐"
-          >
-            <img src={iconAlignRight} width={18} height={18} alt="" aria-hidden="true" />
-          </button>
-        </div>
-        <button
-          type="button"
-          className="download-button"
-          onClick={handleDownload}
-          disabled={!hasInput}
-          aria-label="保存"
-        >
-          保存
-        </button>
-      </header>
 
-      <section className="print-preview-wrap" ref={wrapRef} aria-label="拼贴结果区域">
-        <div
-          className="print-preview-card"
-          ref={previewRef}
-          style={{
-            aspectRatio: `${currentRatio.w} / ${currentRatio.h}`,
-            width: cardWidth ? `${cardWidth}px` : undefined,
-            justifyContent:
-              textAlign === 'left' ? 'flex-start'
-              : textAlign === 'right' ? 'flex-end'
-              : 'center',
-          }}
-        >
-          <div
-            ref={contentRef}
-            className="collage-output"
-            style={{
-              transform: `scale(${scale})`,
-              transformOrigin:
-                textAlign === 'left' ? 'left center'
-                : textAlign === 'right' ? 'right center'
-                : 'center center',
-            }}
-          >
-            {collageLines.map((line, lineIndex) => (
-              <div
-                key={`line-${lineIndex}`}
-                className={`collage-line ${
-                  textAlign === 'center'
-                    ? 'align-center'
-                    : textAlign === 'right'
-                      ? 'align-right'
-                      : 'align-left'
-                }`}
+          {/* 中间胶囊：画幅比例 + 对齐方式 */}
+          <div className="print-toolbar-capsule">
+            {/* 画幅比例 */}
+            <div className="toolbar-dropdown-wrap">
+              <button
+                type="button"
+                className="toolbar-capsule-btn"
+                onClick={() => { setShowRatioMenu((v) => !v); setShowAlignMenu(false) }}
+                aria-label="画幅比例"
               >
                 <img src={currentRatio.icon} width={18} height={18} alt="" aria-hidden="true" />
               </button>
@@ -2458,19 +2366,7 @@ function PrintPage({ assetsByLetter, onInputChange }) {
             </div>
           </div>
         </div>
-      </section>
-
-      <div className="print-input-bar">
-        <div className="print-input-wrap">
-          <textarea
-            className="print-input-textarea"
-            value={inputText}
-            onChange={handleTextInput}
-            placeholder="输入字母（A-Z），支持多行"
-            rows={2}
-          />
-        </div>
-      </div>
+      )}
     </main>
   )
 }
