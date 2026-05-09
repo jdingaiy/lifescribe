@@ -1014,9 +1014,10 @@ h1 {
   position: fixed;
   z-index: 191;
   width: 160px;
-  background: rgba(255, 255, 255, 0.60);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  background: rgba(255, 255, 255, 0.55);
+  background: color(display-p3 1 1 1 / 0.55);
+  backdrop-filter: blur(40px) saturate(1.8);
+  -webkit-backdrop-filter: blur(40px) saturate(1.8);
   border-radius: 12px;
   overflow: hidden;
   box-shadow: none;
@@ -1919,18 +1920,26 @@ h1 {
 
 .print-button {
   min-width: 220px;
-  border: none;
+  border: 1px solid rgba(255,255,255,0.6);
   border-radius: 999px;
   padding: 12px 20px;
   font-size: 16px;
   font-weight: 700;
   letter-spacing: 0.06em;
   color: #111;
-  background: rgba(210, 210, 210, 0.55);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  background: rgba(255,255,255,0.55);
+  backdrop-filter: blur(40px) saturate(1.8);
+  -webkit-backdrop-filter: blur(40px) saturate(1.8);
+  box-shadow: 0 4px 28px 0 rgba(0,0,0,0.06);
   cursor: pointer;
   pointer-events: auto;
+}
+@supports (color: color(display-p3 0 0 0)) {
+  .print-button {
+    background: color(display-p3 1 1 1 / 0.55);
+    border-color: color(display-p3 1 1 1 / 0.6);
+    box-shadow: 0 4px 28px 0 color(display-p3 0 0 0 / 0.06);
+  }
 }
 
 .print-button:disabled {
@@ -2008,16 +2017,18 @@ h1 {
 
 /* 单个气泡：默认透明，吸顶时各自变成半透明胶囊（与底部输入框同款风格）。
    pill padding-left 12 + row margin-left -4 → 文字精确落在距屏幕 16px 处 */
-/* 默认态即呈现毛玻璃胶囊（吸不吸顶都一样），与底部伪输入框风格统一 */
+/* 默认态即呈现毛玻璃胶囊（吸不吸顶都一样），与打印页输入框风格统一 */
 .home-theme-pill {
   display: inline-flex;
   align-items: center;
   padding: 10px 12px;
   border-radius: 999px;
-  background: rgba(247, 252, 255, 0.80);
-  border: 1px solid #FFF;
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border: 1px solid color(display-p3 1 1 1 / 0.6);
+  background: rgba(255, 255, 255, 0.55);
+  background: color(display-p3 1 1 1 / 0.55);
+  -webkit-backdrop-filter: blur(40px) saturate(1.8);
+  backdrop-filter: blur(40px) saturate(1.8);
 }
 
 /* 主题选择按钮：字体与底部输入框 placeholder 一致（15 / 0.4 / normal） */
@@ -2072,9 +2083,10 @@ h1 {
   max-width: 240px;
   z-index: 60;
   padding: 6px 0;
-  background: rgba(255, 255, 255, 0.92);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  backdrop-filter: blur(20px) saturate(180%);
+  background: rgba(255, 255, 255, 0.55);
+  background: color(display-p3 1 1 1 / 0.55);
+  -webkit-backdrop-filter: blur(40px) saturate(1.8);
+  backdrop-filter: blur(40px) saturate(1.8);
   border-radius: 12px;
   box-shadow: 0 12px 32px rgba(0,0,0,0.12), 0 0 0 1px rgba(0,0,0,0.04);
   animation: context-pop 0.14s cubic-bezier(0.34, 1.56, 0.64, 1) both;
@@ -2170,11 +2182,13 @@ h1 {
   width: 100%;
   max-width: 520px;
   text-align: left;
-  border-radius: 20px;
-  border: 1px solid #FFF;
-  background: rgba(247, 252, 255, 0.80);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  backdrop-filter: blur(20px) saturate(180%);
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border: 1px solid color(display-p3 1 1 1 / 0.6);
+  background: rgba(255, 255, 255, 0.55);
+  background: color(display-p3 1 1 1 / 0.55);
+  -webkit-backdrop-filter: blur(40px) saturate(1.8);
+  backdrop-filter: blur(40px) saturate(1.8);
   padding: 14px 18px;
   font-family: inherit;
   font-size: 15px;
@@ -2182,7 +2196,8 @@ h1 {
   cursor: text;
   display: flex;
   align-items: center;
-  box-shadow: 0 4px 18px rgba(0,0,0,0.06);
+  box-shadow: 0 4px 28px 0 rgba(0, 0, 0, 0.06);
+  box-shadow: 0 4px 28px 0 color(display-p3 0 0 0 / 0.06);
   transition: opacity 0.15s;
 }
 
