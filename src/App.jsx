@@ -1468,8 +1468,9 @@ function CollectionPage({
         />
       ) : null}
 
-      {/* 滑动主题时浮现的底部导航指示器：半透明深色 capsule + 毛玻璃，
-          以一行小点呈现主题序列位置，当前主题对应的点会拉长为高亮胶囊 */}
+      {/* 滑动主题时浮现的底部导航指示器：去背景 + difference 混合自适应底色，
+          形状区分主题类型：预设=圆点 / 我的=方块 / 随机=空心环（更突出），
+          当前主题点拉长为胶囊高亮 */}
       {themeLinear.length > 1 ? (
         <div
           className={`swipe-indicator ${swipeIndicatorVisible ? 'is-visible' : ''}`}
@@ -1478,7 +1479,7 @@ function CollectionPage({
           {themeLinear.map((t) => (
             <span
               key={t.id}
-              className={`swipe-indicator-dot ${t.id === activeThemeId ? 'is-active' : ''}`}
+              className={`swipe-indicator-dot is-${t.kind} ${t.id === activeThemeId ? 'is-active' : ''}`}
             />
           ))}
         </div>
