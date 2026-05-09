@@ -1959,11 +1959,17 @@ h1 {
   margin: 0 -16px;
   padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px 16px;
   background: transparent;
-  transition: backdrop-filter 0.3s ease, -webkit-backdrop-filter 0.3s ease;
+  transition: background 0.3s ease, backdrop-filter 0.3s ease, -webkit-backdrop-filter 0.3s ease;
 }
 
-/* 滚动时内容与顶栏重叠：开启毛玻璃模糊 */
+/* 滚动时内容与顶栏重叠：开启毛玻璃模糊 + 从上到下的透明渐变 */
 .home-header-sticky.header-scrolled {
+  background: linear-gradient(
+    to bottom,
+    rgba(250, 249, 242, 0.85) 0%,
+    rgba(250, 249, 242, 0.6) 60%,
+    rgba(250, 249, 242, 0) 100%
+  );
   -webkit-backdrop-filter: blur(40px) saturate(1.8);
   backdrop-filter: blur(40px) saturate(1.8);
 }
