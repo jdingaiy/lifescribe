@@ -1958,8 +1958,7 @@ h1 {
   /* 扩出父级 padding，让头部与页面等宽 */
   margin: 0 -16px;
   padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px 0;
-  /* 半透明底色 + 毛玻璃模糊 */
-  background: rgba(250, 249, 242, 0.75);
+  background: transparent;
   -webkit-backdrop-filter: blur(40px) saturate(1.8);
   backdrop-filter: blur(40px) saturate(1.8);
 }
