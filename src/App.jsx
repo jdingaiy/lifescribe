@@ -820,6 +820,18 @@ function CollectionPage({
     return new Blob([u8], { type: mime })
   }
 
+  // 把 blob: URL 转成可持久化的 dataURL
+  // blob: URL 仅在当前页面会话内有效，刷新即失效；写入 IndexedDB 之前必须转成 dataURL
+  const blobUrlToDataUrl = async (url) => {
+    const blob = await fetch(url).then((r) => r.blob())
+    return await new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result)
+      reader.onerror = () => reject(reader.error || new Error('FileReader failed'))
+      reader.readAsDataURL(blob)
+    })
+  }
+
   const processNext = useCallback((queue, letter) => {
     if (!queue.length) { setBgRemoval(null); return }
     const [dataUrl, ...rest] = queue
@@ -839,7 +851,8 @@ function CollectionPage({
     processNext(dataUrls, letter)
   }
 
-  const startSaveFlyAnimation = useCallback((src, letter, queue) => {
+  const startSaveFlyAnimation = useCallback(async (src, letter, queue) => {
+    // 同步捕获飞行起止 rect，避免 await 期间 DOM 节点被卸载
     const sourceRect = imageProcImgRef.current?.getBoundingClientRect()
     const targetRect = cardRefs.current[letter]?.getBoundingClientRect()
     const fallbackSize = 56
@@ -856,12 +869,28 @@ function CollectionPage({
       height: fallbackSize,
     }
 
+    // 关键：去背景产出的是 blob: URL，刷新后失效，必须先转 dataURL 再持久化
+    let persistableSrc = src
+    if (typeof src === 'string' && src.startsWith('blob:')) {
+      try {
+        persistableSrc = await blobUrlToDataUrl(src)
+      } catch (e) {
+        // 转换失败时退回原 src（当前会话能用，但 IndexedDB 会留无效引用）
+        console.error('[asset] blob → dataURL failed, will not persist correctly:', e)
+      }
+    }
+
     setAssetsByLetter((prev) => ({
       ...prev,
-      [letter]: [src, ...(prev[letter] || [])],
+      [letter]: [persistableSrc, ...(prev[letter] || [])],
     }))
 
-    setFlySave({ src, letter, queue, start, target })
+    setFlySave({ src: persistableSrc, letter, queue, start, target })
+
+    // 转换成功后回收原 blob URL，释放内存（preview 元素已不再使用）
+    if (persistableSrc !== src && typeof src === 'string' && src.startsWith('blob:')) {
+      URL.revokeObjectURL(src)
+    }
   }, [setAssetsByLetter])
 
   const handleSaveFlyEnd = () => {
