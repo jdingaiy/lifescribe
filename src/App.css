@@ -1496,13 +1496,15 @@ h1 {
   color: #ffffff;
 }
 
-/* ── 主页底部：毛玻璃伪输入框 ── */
+/* ── 主页底部：毛玻璃伪输入框 ──
+   左右 padding 16 与首页正文边距对齐；
+   软键盘弹起时位置不动（已在 index.html 设 interactive-widget=overlays-content） */
 .home-bottom-bar {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
-  padding: 12px 20px calc(env(safe-area-inset-bottom, 0px) + 16px);
+  padding: 12px 16px calc(env(safe-area-inset-bottom, 0px) + 16px);
   display: flex;
   justify-content: center;
   z-index: 40;
