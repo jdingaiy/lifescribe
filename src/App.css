@@ -806,10 +806,10 @@ h1 {
 }
 
 .letter-card {
-  border: 1px solid transparent;
+  border: 1px solid rgba(0, 0, 0, 0.1);
   border-radius: 10px;
   padding: 0;
-  background-color: transparent;
+  background-color: #FAF9F2;
   /* 强制正方形：宽度由 grid 列决定，高度跟随宽度 */
   aspect-ratio: 1 / 1;
   display: flex;
