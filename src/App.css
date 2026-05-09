@@ -2040,6 +2040,8 @@ h1 {
   background: color(display-p3 1 1 1 / 0.55);
   -webkit-backdrop-filter: blur(40px) saturate(1.8);
   backdrop-filter: blur(40px) saturate(1.8);
+  box-shadow: 0 4px 28px 0 rgba(0, 0, 0, 0.06);
+  box-shadow: 0 4px 28px 0 color(display-p3 0 0 0 / 0.06);
 }
 
 /* 主题选择按钮：字体与底部输入框 placeholder 一致（15 / 0.4 / normal） */
