@@ -1958,14 +1958,23 @@ h1 {
 }
 
 /* ── 主页顶部区（日期/标题/副标题）：跟随页面正常滚出 ── */
-.home-header-top {
-  position: relative;
-  padding-top: calc(env(safe-area-inset-top, 0px) + 16px);
+/* 整个头部区域（天气+标题+主题行）固定在顶部 */
+.home-header-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  padding: calc(env(safe-area-inset-top, 0px) + 16px) 0 0;
+  background:
+    radial-gradient(circle, rgba(0, 0, 0, 0.05) 1.5px, transparent 1.5px),
+    radial-gradient(ellipse 70% 55% at 15% 20%, rgba(255, 140, 120, 0.18) 0%, transparent 70%),
+    radial-gradient(ellipse 60% 65% at 85% 75%, rgba(255, 210, 120, 0.16) 0%, transparent 70%),
+    radial-gradient(ellipse 55% 50% at 60% 10%, rgba(255, 180, 110, 0.13) 0%, transparent 65%),
+    #FAF9F2;
+  background-size: 24px 24px, 220% 220%, 220% 220%, 220% 220%, auto;
 }
 
-/* 哨兵：用 IntersectionObserver 判断主题行是否吸顶 */
-.home-theme-sentinel {
-  height: 0;
+.home-header-top {
+  position: relative;
 }
 
 /* 日期 / 天气一行 */
@@ -2006,23 +2015,15 @@ h1 {
   line-height: 1.4;
 }
 
-/* 主题筛选行：sticky 容器，本身不带任何视觉，
-   吸顶状态由内部的两个 .home-theme-pill 各自呈现独立的毛玻璃气泡。
-   关键尺寸：page-collection 左右 padding 16px → row margin -4 让 pill 距屏幕 12px（保持轻浮感），
-            pill 内 padding-left 12px → 内部文字位置 = 16px（与标题/副标题左右对齐） */
+/* 主题筛选行 */
 .home-theme-row {
-  position: sticky;
-  top: 8px;
-  z-index: 50;
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0;
   margin: 0 -4px;
-  /* 胶囊 padding 加大后，row 自身上下 padding 同步缩小，
-     保持整个主题筛选行的总高度与字母表起始位置不变 */
   padding: 8px 0;
-  background: transparent;
 }
 
 /* 单个气泡：默认透明，吸顶时各自变成半透明胶囊（与底部输入框同款风格）。
