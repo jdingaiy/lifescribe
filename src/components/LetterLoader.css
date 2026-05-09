@@ -65,7 +65,7 @@
 .splash-slogan {
   margin: 0;
   font-size: 15px;
-  font-weight: 500;
+  font-weight: 400;
   letter-spacing: 0.12em;
   color: rgba(0, 0, 0, 0.35);
   animation: slogan-fade-in 0.8s ease 0.3s both;
