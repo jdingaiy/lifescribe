@@ -2596,6 +2596,7 @@ function App() {
             showCaption={false}
             onDone={handleBootDone}
           />
+          <p className="splash-slogan">把平凡生活刻画成诗</p>
         </div>
       ) : null}
     </div>

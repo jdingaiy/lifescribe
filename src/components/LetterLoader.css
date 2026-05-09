@@ -52,12 +52,28 @@
   inset: 0;
   z-index: 9999;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 32px;
   background-color: #FAF9F2;
   opacity: 1;
   transition: opacity 0.7s ease, background-color 0.18s ease;
   animation: splash-fade-in 0.2s ease both;
+}
+
+.splash-slogan {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  color: rgba(0, 0, 0, 0.35);
+  animation: slogan-fade-in 0.8s ease 0.3s both;
+}
+
+@keyframes slogan-fade-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
 /* 字母动画跑完一轮 → 整个页面被白场覆盖再缓缓淡出露出主页 */
