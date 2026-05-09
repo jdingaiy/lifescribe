@@ -1320,7 +1320,9 @@ h1 {
   justify-content: space-between;
   gap: 0;
   margin: 0 -12px;
-  padding: 12px 0;
+  /* 胶囊 padding 加大后，row 自身上下 padding 同步缩小，
+     保持整个主题筛选行的总高度与字母表起始位置不变 */
+  padding: 8px 0;
   background: transparent;
 }
 
