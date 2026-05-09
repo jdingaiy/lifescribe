@@ -683,6 +683,7 @@ function CollectionPage({
   const uploadLetterRef = useRef('')
   const prevActiveLetterRef = useRef('')
   const prevAssetCountRef = useRef(0)
+  const swipeRef = useRef(null)
 
   // 切换主题时收起任何展开面板与状态
   useEffect(() => {
@@ -1044,8 +1045,59 @@ function CollectionPage({
     }
   }
 
+  // ── 左右滑动切换主题 ─────────────────────────────────────────
+  // 右滑 → 自定义主题序列（无自定义则触发创建）；左滑 → 预设主题序列
+  const overlayActive = pickerOpen || !!contextAsset || !!deleteConfirm || !!bgRemoval || !!flySave
+
+  const handleSwipe = useCallback((dir) => {
+    if (dir === 'right') {
+      const customs = themes.filter((t) => t.kind === 'custom')
+      if (customs.length === 0) {
+        onCreateTheme()
+        return
+      }
+      const idx = customs.findIndex((t) => t.id === activeThemeId)
+      const next = idx === -1 ? customs[0] : customs[(idx + 1) % customs.length]
+      setActiveThemeId(next.id)
+    } else if (dir === 'left') {
+      const presets = themes.filter((t) => t.kind === 'preset')
+      if (presets.length === 0) return
+      const idx = presets.findIndex((t) => t.id === activeThemeId)
+      const next = idx === -1 ? presets[0] : presets[(idx + 1) % presets.length]
+      setActiveThemeId(next.id)
+    }
+  }, [themes, activeThemeId, setActiveThemeId, onCreateTheme])
+
+  const handleTouchStart = (e) => {
+    if (overlayActive) { swipeRef.current = null; return }
+    if (e.touches.length !== 1) { swipeRef.current = null; return }
+    const t = e.touches[0]
+    swipeRef.current = { x: t.clientX, y: t.clientY, t: Date.now() }
+  }
+
+  const handleTouchEnd = (e) => {
+    const start = swipeRef.current
+    swipeRef.current = null
+    if (!start) return
+    const t = e.changedTouches[0]
+    if (!t) return
+    const dx = t.clientX - start.x
+    const dy = t.clientY - start.y
+    const dt = Date.now() - start.t
+    const absDx = Math.abs(dx)
+    const absDy = Math.abs(dy)
+    if (dt > 600) return            // 太慢，不算 swipe
+    if (absDx < 60) return          // 距离太短，避免和点击冲突
+    if (absDx < absDy * 1.5) return // 不够横向，避免和滚动冲突
+    handleSwipe(dx > 0 ? 'right' : 'left')
+  }
+
   return (
-    <main className="page page-collection">
+    <main
+      className="page page-collection"
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+    >
       <HomeHeader
         themes={themes}
         activeThemeId={activeThemeId}
