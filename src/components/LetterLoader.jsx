@@ -4,25 +4,41 @@ import './LetterLoader.css'
 
 const LETTERS = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i))
 
-// 节奏曲线：先慢 → 中间快 → 末尾慢（让人能看清 A 出发与 Z 收尾）
-function easeInOutCubic(t) {
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+// 默认三段式节奏：A-E 慢、F-U 快、V-Z 慢，总 3s（首尾每帧约 200ms）
+const DEFAULT_PHASES = [
+  { count: 5, ms: 1000 },   // A-E：5 帧 × 200ms
+  { count: 16, ms: 1000 },  // F-U：16 帧 × 62.5ms
+  { count: 5, ms: 1000 },   // V-Z：5 帧 × 200ms（含 Z 末帧停留 200ms）
+]
+
+// 用 phases 预计算每帧"开始显示"的时间点，phases 总帧数应等于 LETTERS.length
+function buildPhaseSchedule(phases) {
+  const times = []
+  let acc = 0
+  for (const phase of phases) {
+    const stepInPhase = phase.ms / phase.count
+    for (let i = 0; i < phase.count; i++) {
+      times.push(acc + i * stepInPhase)
+    }
+    acc += phase.ms
+  }
+  return { frameStartTimes: times, totalMs: acc }
 }
 
 /**
- * 字母 Loading 动画：A→Z 切换预设图（每个字母随机一张），节奏先慢后快再慢
+ * 字母 Loading 动画：A→Z 切换预设图（每个字母随机一张），节奏可分段控制
  *
  * Props:
- *   - totalDuration: number  非循环时一轮总时长（ms），默认 2400
- *   - cycles: number    非循环时跑几轮 A→Z 后回调，默认 1
- *   - stepMs: number    无 totalDuration 时的均匀节拍兜底（ms），默认 70
- *   - loop: boolean     是否无限循环播放，默认 false
- *   - onDone: () => void  非循环时跑完 cycles 轮后的回调
+ *   - phases: { count, ms }[]  非循环时的分段节奏表，count 总和应为 26
+ *   - cycles: number    非循环时跑几轮 A→Z 后回调，默认 1（仅 cycles=1 时使用 phases）
+ *   - stepMs: number    cycles>1 或 loop 时的均匀节拍（ms），默认 70
+ *   - loop: boolean     是否无限循环播放，默认 false（loop 时按 stepMs 均匀切换）
+ *   - onDone: () => void  非循环时跑完后的回调
  *   - size: 'sm' | 'md' | 'lg'  视觉尺寸，默认 'lg'
  *   - showCaption: boolean  是否在图下方显示当前字母，默认 true
  */
 export default function LetterLoader({
-  totalDuration = 2400,
+  phases = DEFAULT_PHASES,
   cycles = 1,
   stepMs = 70,
   loop = false,
@@ -55,13 +71,26 @@ export default function LetterLoader({
   useEffect(() => { onDoneRef.current = onDone }, [onDone])
 
   useEffect(() => {
-    const totalFrames = Math.max(1, cycles) * LETTERS.length
-    // 预计算每帧开始显示的时间（ease-in-out 节奏：首尾慢，中间快）
-    const totalMs = loop ? Math.max(20, stepMs) * totalFrames : Math.max(400, totalDuration)
-    const frameStartTimes = new Array(totalFrames)
-    for (let i = 0; i < totalFrames; i++) {
-      const t = i / totalFrames
-      frameStartTimes[i] = easeInOutCubic(t) * totalMs
+    // 优先按 phases 节奏（仅 cycles=1 且 phases 总数等于 26）
+    const phaseTotalCount = phases.reduce((sum, p) => sum + p.count, 0)
+    const usePhases = !loop && cycles === 1 && phaseTotalCount === LETTERS.length
+
+    let frameStartTimes
+    let totalMs
+    let totalFrames
+
+    if (usePhases) {
+      const built = buildPhaseSchedule(phases)
+      frameStartTimes = built.frameStartTimes
+      totalMs = built.totalMs
+      totalFrames = frameStartTimes.length
+    } else {
+      // 兜底：均匀节拍
+      const step = Math.max(20, stepMs)
+      totalFrames = Math.max(1, cycles) * LETTERS.length
+      frameStartTimes = new Array(totalFrames)
+      for (let i = 0; i < totalFrames; i++) frameStartTimes[i] = i * step
+      totalMs = step * totalFrames
     }
 
     const startedAt = performance.now()
@@ -75,7 +104,6 @@ export default function LetterLoader({
       const elapsed = now - startedAt
 
       if (loop) {
-        // 循环：按 elapsed 在 totalMs 取模后查找
         const local = elapsed % totalMs
         let i = lastShown >= 0 ? lastShown : 0
         if (local < frameStartTimes[i]) i = 0
@@ -98,7 +126,6 @@ export default function LetterLoader({
         return
       }
 
-      // 找到当前应显示的最大 i 使 frameStartTimes[i] <= elapsed
       let i = lastShown >= 0 ? lastShown : 0
       while (i + 1 < totalFrames && frameStartTimes[i + 1] <= elapsed) i++
       if (i !== lastShown) {
@@ -110,7 +137,7 @@ export default function LetterLoader({
 
     raf = requestAnimationFrame(tick)
     return () => { cancelled = true; cancelAnimationFrame(raf) }
-  }, [cycles, loop, stepMs, totalDuration])
+  }, [cycles, loop, stepMs, phases])
 
   const { letter, src } = sequenceRef.current[index] || sequenceRef.current[0]
 

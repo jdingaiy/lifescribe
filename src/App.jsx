@@ -1865,7 +1865,6 @@ function App() {
         >
           <LetterLoader
             cycles={1}
-            totalDuration={2400}
             loop={false}
             showCaption={false}
             onDone={handleBootDone}
