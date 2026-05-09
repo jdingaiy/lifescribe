@@ -713,6 +713,12 @@ function CollectionPage({
   const [completedCrop, setCompletedCrop] = useState(null)
   const [flySave, setFlySave] = useState(null)
 
+  // 橡皮擦：history 存 ImageData 快照（每 stroke 之前），用于撤销；strokeCount 仅用于触发重渲染
+  const [eraseStrokeCount, setEraseStrokeCount] = useState(0)
+  const eraseCanvasRef = useRef(null)
+  const eraseHistoryRef = useRef([])
+  const eraseStrokeRef = useRef({ active: false, lastX: 0, lastY: 0 })
+
   const cropImgRef = useRef(null)
   const imageProcImgRef = useRef(null)
   const bgRemovalJobRef = useRef(0)
@@ -802,7 +808,7 @@ function CollectionPage({
     const x = e.clientX
     const y = e.clientY
     const CARD_W = 160
-    const CARD_H = 110
+    const CARD_H = 158 // 三项菜单：编辑 / 设为封面 / 删除
     const GAP = 8
     const vw = window.innerWidth
     const vh = window.innerHeight
@@ -851,7 +857,7 @@ function CollectionPage({
     processNext(dataUrls, letter)
   }
 
-  const startSaveFlyAnimation = useCallback(async (src, letter, queue) => {
+  const startSaveFlyAnimation = useCallback(async (src, letter, queue, editIndex) => {
     // 同步捕获飞行起止 rect，避免 await 期间 DOM 节点被卸载
     const sourceRect = imageProcImgRef.current?.getBoundingClientRect()
     const targetRect = cardRefs.current[letter]?.getBoundingClientRect()
@@ -880,12 +886,21 @@ function CollectionPage({
       }
     }
 
-    setAssetsByLetter((prev) => ({
-      ...prev,
-      [letter]: [persistableSrc, ...(prev[letter] || [])],
-    }))
-
-    setFlySave({ src: persistableSrc, letter, queue, start, target })
+    if (typeof editIndex === 'number') {
+      // 编辑模式：替换原位置，不走飞行动画，直接关闭流程
+      setAssetsByLetter((prev) => {
+        const arr = [...(prev[letter] || [])]
+        if (editIndex >= 0 && editIndex < arr.length) arr[editIndex] = persistableSrc
+        return { ...prev, [letter]: arr }
+      })
+      setBgRemoval(null)
+    } else {
+      setAssetsByLetter((prev) => ({
+        ...prev,
+        [letter]: [persistableSrc, ...(prev[letter] || [])],
+      }))
+      setFlySave({ src: persistableSrc, letter, queue, start, target })
+    }
 
     // 转换成功后回收原 blob URL，释放内存（preview 元素已不再使用）
     if (persistableSrc !== src && typeof src === 'string' && src.startsWith('blob:')) {
@@ -902,8 +917,8 @@ function CollectionPage({
 
   const handleSaveAsIs = () => {
     if (!bgRemoval || bgRemoval.status !== 'preview') return
-    const { letter, dataUrl, queue } = bgRemoval
-    startSaveFlyAnimation(dataUrl, letter, queue)
+    const { letter, dataUrl, queue, editIndex } = bgRemoval
+    startSaveFlyAnimation(dataUrl, letter, queue, editIndex)
   }
 
   const handleSkipImage = () => {
@@ -917,10 +932,9 @@ function CollectionPage({
     setCompletedCrop(null)
     if (bgRemoval.status === 'done') {
       setBgRemoval({
+        ...bgRemoval,
         status: 'cropping',
-        letter: bgRemoval.letter,
         dataUrl: bgRemoval.processedUrl,
-        queue: bgRemoval.queue,
         cropSource: 'done',
       })
       return
@@ -951,16 +965,18 @@ function CollectionPage({
     bgRemovalWorkerRef.current?.terminate()
     bgRemovalWorkerRef.current = null
     flushSync(() => {
-      setBgRemoval({ status: 'preview', letter: bgRemoval.letter, dataUrl: bgRemoval.dataUrl, queue: bgRemoval.queue })
+      setBgRemoval((prev) => ({ ...prev, status: 'preview' }))
     })
   }
 
   const handleCancelCrop = () => {
     if (!bgRemoval || bgRemoval.status !== 'cropping') return
     if (bgRemoval.cropSource === 'done') {
-      setBgRemoval({ status: 'done', letter: bgRemoval.letter, processedUrl: bgRemoval.dataUrl, queue: bgRemoval.queue })
+      // 裁剪源是 done：dataUrl（即裁剪入口的 processedUrl）原样回写到 processedUrl
+      setBgRemoval((prev) => ({ ...prev, status: 'done', processedUrl: prev.dataUrl }))
     } else {
-      setBgRemoval({ status: 'preview', letter: bgRemoval.letter, dataUrl: bgRemoval.dataUrl, queue: bgRemoval.queue })
+      // 裁剪源是 preview：dataUrl 不变
+      setBgRemoval((prev) => ({ ...prev, status: 'preview' }))
     }
     setCropState(null)
     setCompletedCrop(null)
@@ -988,12 +1004,161 @@ function CollectionPage({
     const croppedDataUrl = canvas.toDataURL('image/png')
     if (bgRemoval.cropSource === 'done') {
       if (bgRemoval.dataUrl?.startsWith('blob:')) URL.revokeObjectURL(bgRemoval.dataUrl)
-      setBgRemoval({ status: 'done', letter: bgRemoval.letter, processedUrl: croppedDataUrl, queue: bgRemoval.queue })
+      setBgRemoval((prev) => ({ ...prev, status: 'done', processedUrl: croppedDataUrl }))
     } else {
-      setBgRemoval({ status: 'preview', letter: bgRemoval.letter, dataUrl: croppedDataUrl, queue: bgRemoval.queue })
+      setBgRemoval((prev) => ({ ...prev, status: 'preview', dataUrl: croppedDataUrl }))
     }
     setCropState(null)
     setCompletedCrop(null)
+  }
+
+  // ── 橡皮擦：以 canvas + destination-out 实现，按 stroke 入栈做撤销 ──
+  const ERASE_RADIUS_DISPLAY = 22 // 笔刷显示半径（屏幕像素），换算到 canvas 内部坐标后绘制
+
+  const handleStartErase = () => {
+    if (!bgRemoval || (bgRemoval.status !== 'preview' && bgRemoval.status !== 'done')) return
+    const eraseSource = bgRemoval.status === 'done' ? 'done' : 'preview'
+    setBgRemoval((prev) => ({ ...prev, status: 'erasing', eraseSource }))
+  }
+
+  const handleCancelErase = () => {
+    if (!bgRemoval || bgRemoval.status !== 'erasing') return
+    eraseHistoryRef.current = []
+    setEraseStrokeCount(0)
+    if (bgRemoval.eraseSource === 'done') {
+      setBgRemoval((prev) => ({ ...prev, status: 'done', eraseSource: undefined }))
+    } else {
+      setBgRemoval((prev) => ({ ...prev, status: 'preview', eraseSource: undefined }))
+    }
+  }
+
+  const handleUndoErase = () => {
+    if (!bgRemoval || bgRemoval.status !== 'erasing') return
+    const canvas = eraseCanvasRef.current
+    if (!canvas) return
+    const history = eraseHistoryRef.current
+    if (history.length === 0) return
+    const snapshot = history.pop()
+    const ctx = canvas.getContext('2d')
+    ctx.putImageData(snapshot, 0, 0)
+    setEraseStrokeCount((n) => Math.max(0, n - 1))
+  }
+
+  const handleConfirmErase = () => {
+    if (!bgRemoval || bgRemoval.status !== 'erasing') return
+    const canvas = eraseCanvasRef.current
+    if (!canvas) return
+    // 没擦过任何一笔，直接当取消处理
+    if (eraseHistoryRef.current.length === 0) { handleCancelErase(); return }
+    const erasedDataUrl = canvas.toDataURL('image/png')
+    eraseHistoryRef.current = []
+    setEraseStrokeCount(0)
+    if (bgRemoval.eraseSource === 'done') {
+      // 旧的 processedUrl 若是 blob: 释放掉
+      if (bgRemoval.processedUrl?.startsWith('blob:')) URL.revokeObjectURL(bgRemoval.processedUrl)
+      setBgRemoval((prev) => ({ ...prev, status: 'done', processedUrl: erasedDataUrl, eraseSource: undefined }))
+    } else {
+      setBgRemoval((prev) => ({ ...prev, status: 'preview', dataUrl: erasedDataUrl, eraseSource: undefined }))
+    }
+  }
+
+  const drawEraseStroke = (canvas, ctx, x0, y0, x1, y1, radius) => {
+    ctx.save()
+    ctx.globalCompositeOperation = 'destination-out'
+    ctx.lineWidth = radius * 2
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    ctx.beginPath()
+    ctx.moveTo(x0, y0)
+    ctx.lineTo(x1, y1)
+    ctx.stroke()
+    ctx.restore()
+  }
+
+  const getCanvasPoint = (e) => {
+    const canvas = eraseCanvasRef.current
+    const rect = canvas.getBoundingClientRect()
+    const scaleX = canvas.width / rect.width
+    const scaleY = canvas.height / rect.height
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY,
+      scale: Math.max(scaleX, scaleY),
+    }
+  }
+
+  const handleErasePointerDown = (e) => {
+    const canvas = eraseCanvasRef.current
+    if (!canvas) return
+    const ctx = canvas.getContext('2d')
+    // stroke 起点：先把当前画布快照入栈，作为撤销点
+    const snapshot = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    eraseHistoryRef.current.push(snapshot)
+    if (eraseHistoryRef.current.length > 30) eraseHistoryRef.current.shift()
+    setEraseStrokeCount((n) => n + 1)
+
+    const { x, y, scale } = getCanvasPoint(e)
+    eraseStrokeRef.current = { active: true, lastX: x, lastY: y }
+    const radius = Math.max(ERASE_RADIUS_DISPLAY * scale, 4)
+    // 单点也擦一下
+    drawEraseStroke(canvas, ctx, x, y, x, y, radius)
+
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    e.preventDefault()
+  }
+
+  const handleErasePointerMove = (e) => {
+    if (!eraseStrokeRef.current.active) return
+    const canvas = eraseCanvasRef.current
+    if (!canvas) return
+    const ctx = canvas.getContext('2d')
+    const { x, y, scale } = getCanvasPoint(e)
+    const radius = Math.max(ERASE_RADIUS_DISPLAY * scale, 4)
+    drawEraseStroke(canvas, ctx, eraseStrokeRef.current.lastX, eraseStrokeRef.current.lastY, x, y, radius)
+    eraseStrokeRef.current.lastX = x
+    eraseStrokeRef.current.lastY = y
+    e.preventDefault()
+  }
+
+  const handleErasePointerUp = (e) => {
+    if (!eraseStrokeRef.current.active) return
+    eraseStrokeRef.current.active = false
+    e.currentTarget.releasePointerCapture?.(e.pointerId)
+  }
+
+  // 进入 erasing 状态时把图加载到 canvas
+  const eraseSourceUrl = bgRemoval?.status === 'erasing'
+    ? (bgRemoval.eraseSource === 'done' ? bgRemoval.processedUrl : bgRemoval.dataUrl)
+    : null
+  useEffect(() => {
+    if (!eraseSourceUrl) return
+    const canvas = eraseCanvasRef.current
+    if (!canvas) return
+    const img = new Image()
+    img.onload = () => {
+      canvas.width = img.naturalWidth
+      canvas.height = img.naturalHeight
+      const ctx = canvas.getContext('2d')
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      ctx.drawImage(img, 0, 0)
+      eraseHistoryRef.current = []
+      setEraseStrokeCount(0)
+    }
+    img.src = eraseSourceUrl
+  }, [eraseSourceUrl])
+
+  // 编辑入口：把已保存的图重新塞回 bgRemoval preview，记录 editIndex 用于"替换原位置"
+  const handleEditAsset = ({ letter, index }) => {
+    const asset = assetsByLetter[letter]?.[index]
+    if (!asset || typeof asset !== 'string') return
+    setBgRemoval({
+      status: 'preview',
+      letter,
+      dataUrl: asset,
+      queue: [],
+      editIndex: index,
+    })
+    setContextAsset(null)
   }
 
   const handleRemoveBg = async () => {
@@ -1001,7 +1166,7 @@ function CollectionPage({
     const { letter, dataUrl, queue } = bgRemoval
     const jobId = bgRemovalJobRef.current + 1
     bgRemovalJobRef.current = jobId
-    setBgRemoval({ status: 'loading', letter, dataUrl, queue })
+    setBgRemoval((prev) => ({ ...prev, status: 'loading' }))
     try {
       bgRemovalWorkerRef.current?.terminate()
       const worker = new Worker(new URL('./bgRemoval.worker.js', import.meta.url), { type: 'module' })
@@ -1048,21 +1213,21 @@ function CollectionPage({
       const croppedBlob = await autoCropTransparent(resultBlob)
       if (jobId !== bgRemovalJobRef.current) return
       const processedUrl = URL.createObjectURL(croppedBlob)
-      setBgRemoval({ status: 'done', letter, processedUrl, queue })
+      setBgRemoval((prev) => prev ? { ...prev, status: 'done', processedUrl } : prev)
     } catch (err) {
       bgRemovalWorkerRef.current?.terminate()
       bgRemovalWorkerRef.current = null
       if (jobId !== bgRemovalJobRef.current) return
       const message = err instanceof Error ? err.message : String(err)
       console.error('[bg-removal] failed:', message, err)
-      setBgRemoval({ status: 'error', letter, dataUrl, queue, errorMessage: message })
+      setBgRemoval((prev) => prev ? { ...prev, status: 'error', errorMessage: message } : prev)
     }
   }
 
   const handleBgSave = () => {
     if (!bgRemoval || bgRemoval.status !== 'done') return
-    const { letter, processedUrl, queue } = bgRemoval
-    startSaveFlyAnimation(processedUrl, letter, queue)
+    const { letter, processedUrl, queue, editIndex } = bgRemoval
+    startSaveFlyAnimation(processedUrl, letter, queue, editIndex)
   }
 
   const handleBgDiscard = () => {
@@ -1073,8 +1238,8 @@ function CollectionPage({
 
   const handleBgSkip = () => {
     if (!bgRemoval || bgRemoval.status !== 'error') return
-    const { letter, dataUrl, queue } = bgRemoval
-    startSaveFlyAnimation(dataUrl, letter, queue)
+    const { letter, dataUrl, queue, editIndex } = bgRemoval
+    startSaveFlyAnimation(dataUrl, letter, queue, editIndex)
   }
 
   const handleBgSkipDiscard = () => {
@@ -1387,6 +1552,14 @@ function CollectionPage({
             <button
               type="button"
               className="context-item"
+              onClick={() => handleEditAsset(contextAsset)}
+            >
+              编辑
+            </button>
+            <div className="context-divider" />
+            <button
+              type="button"
+              className="context-item"
               onClick={() => handleSetAsCover(contextAsset)}
             >
               设为封面
@@ -1423,7 +1596,7 @@ function CollectionPage({
         <div className={`bg-removal-overlay ${flySave ? 'is-saving' : ''}`}>
           <div className={`bg-removal-card bg-removal-card--${bgRemoval.status}`}>
             <div className="imgproc-tool-row">
-              {bgRemoval.status !== 'cropping' && bgRemoval.status !== 'loading' ? (
+              {bgRemoval.status !== 'cropping' && bgRemoval.status !== 'loading' && bgRemoval.status !== 'erasing' ? (
                 <>
                   <button
                     type="button"
@@ -1443,6 +1616,18 @@ function CollectionPage({
                     <img className="imgproc-tool-icon" src={iconCrop} alt="" aria-hidden="true" />
                     裁剪
                   </button>
+                  <button
+                    type="button"
+                    className="imgproc-tool-btn"
+                    onClick={handleStartErase}
+                  >
+                    <svg className="imgproc-tool-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M16.24 3.56 20.44 7.76a2 2 0 0 1 0 2.83l-9.19 9.19a2 2 0 0 1-2.83 0l-4.2-4.2a2 2 0 0 1 0-2.83l9.19-9.19a2 2 0 0 1 2.83 0Z" />
+                      <path d="m9 11 4 4" />
+                      <path d="M5 21h14" />
+                    </svg>
+                    擦除
+                  </button>
                 </>
               ) : <span className="imgproc-tool-spacer" />}
               <button
@@ -1456,7 +1641,7 @@ function CollectionPage({
             </div>
 
             <div className="imgproc-stage">
-              <div className={`imgproc-img-wrap ${(bgRemoval.status === 'done' || (bgRemoval.status === 'cropping' && bgRemoval.cropSource === 'done')) ? 'imgproc-img-wrap--glass' : ''}`}>
+              <div className={`imgproc-img-wrap ${(bgRemoval.status === 'done' || bgRemoval.status === 'erasing' || (bgRemoval.status === 'cropping' && bgRemoval.cropSource === 'done')) ? 'imgproc-img-wrap--glass' : ''}`}>
                 {bgRemoval.status === 'cropping' ? (
                   <ReactCrop
                     crop={cropState}
@@ -1471,6 +1656,15 @@ function CollectionPage({
                       className="imgproc-img"
                     />
                   </ReactCrop>
+                ) : bgRemoval.status === 'erasing' ? (
+                  <canvas
+                    ref={eraseCanvasRef}
+                    className="imgproc-img imgproc-erase-canvas"
+                    onPointerDown={handleErasePointerDown}
+                    onPointerMove={handleErasePointerMove}
+                    onPointerUp={handleErasePointerUp}
+                    onPointerCancel={handleErasePointerUp}
+                  />
                 ) : bgRemoval.status === 'done' ? (
                   <img
                     ref={imageProcImgRef}
@@ -1515,6 +1709,23 @@ function CollectionPage({
                   取消裁剪
                 </button>
                 <button type="button" className="imgproc-crop-action imgproc-crop-action--primary" onClick={handleConfirmCrop}>
+                  确认
+                </button>
+              </div>
+            ) : bgRemoval.status === 'erasing' ? (
+              <div className="imgproc-crop-actions">
+                <button
+                  type="button"
+                  className="imgproc-crop-action"
+                  onClick={eraseStrokeCount === 0 ? handleCancelErase : handleUndoErase}
+                >
+                  {eraseStrokeCount === 0 ? '取消擦除' : '撤销'}
+                </button>
+                <button
+                  type="button"
+                  className="imgproc-crop-action imgproc-crop-action--primary"
+                  onClick={handleConfirmErase}
+                >
                   确认
                 </button>
               </div>

@@ -743,6 +743,15 @@ h1 {
   background: transparent;
 }
 
+/* 橡皮擦 canvas：与 imgproc-img 同尺寸约束；touch-action 阻止系统手势/滚动干扰擦除 */
+.imgproc-erase-canvas {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: crosshair;
+  background: transparent;
+}
+
 .imgproc-loading-text {
   position: relative;
   z-index: 1;
@@ -826,6 +835,10 @@ h1 {
 }
 
 .imgproc-crop-action:active { opacity: 0.7; }
+.imgproc-crop-action:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 
 .save-fly-image {
   position: fixed;
