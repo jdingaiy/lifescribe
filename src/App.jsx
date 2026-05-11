@@ -438,11 +438,9 @@ function PencilIcon(props) {
 // ── 顶部 Header ──
 function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onRenameTheme, onDeleteTheme, copy }) {
   const [menuOpen, setMenuOpen] = useState(false)
-  const [scrolled, setScrolled] = useState(false)
   const date = useTodayDate()
   const weather = useWeather()
   const activeTheme = themes.find((t) => t.id === activeThemeId) || themes[0]
-  const stickyRef = useRef(null)
 
   // 点击外部关闭菜单
   useEffect(() => {
@@ -456,19 +454,15 @@ function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onRenam
     return () => document.removeEventListener('click', handler)
   }, [menuOpen])
 
-  // 监听页面滚动：内容滚到与顶栏重叠时显示背景模糊
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 0)
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [])
-
   const randomTheme = themes.find((t) => t.kind === 'random')
   const presetThemes = themes.filter((t) => t.kind === 'preset')
   const customThemes = themes.filter((t) => t.kind === 'custom')
 
+  // 顶部"天气+标题+副标题"跟随页面滚动滑出，
+  // 主题筛选行单独 sticky 吸顶（无磨砂背景），
+  // 因此外层只是普通容器，sticky 行在内部自管 top
   return (
-    <div ref={stickyRef} className={`home-header-sticky${scrolled ? ' header-scrolled' : ''}`}>
+    <div className="home-header-wrap">
       <header className="home-header-top">
         <div className="home-header-meta">
           <span>{date.monthDay}</span>
@@ -1291,9 +1285,11 @@ function CollectionPage({
 
   const handleSwipe = useCallback((dir) => {
     const customs = themes.filter((t) => t.kind === 'custom')
+    const activeKind = themes.find((t) => t.id === activeThemeId)?.kind
 
-    // 没有任何自定义主题时，左滑直接触发创建流程
-    if (dir === 'left' && customs.length === 0) {
+    // 仅在「当前是随机主题 + 还没有任何自定义主题」时，左滑触发创建主题
+    // 即创建入口只挂在 random 这一页的右边；preset / custom 页面左滑都是普通切换
+    if (dir === 'left' && activeKind === 'random' && customs.length === 0) {
       onCreateTheme()
       return
     }

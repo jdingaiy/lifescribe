@@ -1949,31 +1949,17 @@ h1 {
   cursor: default;
 }
 
-/* ── 主页顶部区（日期/标题/副标题）：跟随页面正常滚出 ── */
-/* 整个头部区域（天气+标题+主题行）固定在顶部，撑满页面宽度 */
-.home-header-sticky {
-  position: sticky;
-  top: 0;
-  z-index: 50;
+/* ── 主页顶部区 ──
+ * 容器自身不再 sticky，扩出父级左右 padding 让头部撑满屏幕宽。
+ * 「天气+标题+副标题」跟随页面正常滚出；
+ * 「主题筛选行」单独 sticky 吸顶（在下方 .home-theme-row 中实现），无磨砂背景。 */
+.home-header-wrap {
   /* 扩出父级 padding，让头部与页面等宽 */
   margin: 0 -16px;
-  padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px 16px;
-  background: transparent;
-  transition: background 0.3s ease, backdrop-filter 0.3s ease, -webkit-backdrop-filter 0.3s ease;
+  padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px 0;
 }
 
-/* 滚动时内容与顶栏重叠：开启毛玻璃模糊 + 从上到下的透明渐变 */
-.home-header-sticky.header-scrolled {
-  background: linear-gradient(
-    to top,
-    rgba(250, 249, 242, 0.85) 0%,
-    rgba(250, 249, 242, 0.6) 60%,
-    rgba(250, 249, 242, 0) 100%
-  );
-  -webkit-backdrop-filter: blur(40px) saturate(1.8);
-  backdrop-filter: blur(40px) saturate(1.8);
-}
-
+/* 天气+标题+副标题：跟随页面正常滚出，无需 sticky */
 .home-header-top {
   position: relative;
 }
@@ -2016,9 +2002,11 @@ h1 {
   line-height: 1.4;
 }
 
-/* 主题筛选行 */
+/* 主题筛选行：单独吸顶，天气/标题跟着页面滚走后它停在顶部，无磨砂背景 */
 .home-theme-row {
-  position: relative;
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 50;
   display: flex;
   align-items: center;
   justify-content: space-between;
