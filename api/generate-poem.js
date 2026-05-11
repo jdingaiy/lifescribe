@@ -20,6 +20,8 @@ const SYSTEM_PROMPT = [
   '- Output ONLY the title + blank line + 14 lines, nothing else',
   '- Make it creative, evocative, and beautiful',
   '- The title should capture the essence of the poem',
+  '- AVOID repeating the same word across lines — each line should use DIFFERENT vocabulary',
+  '- Use rich, varied imagery — draw from nature, emotion, senses, and movement',
   '',
   'Example output:',
   'ETERNAL LIGHT',
@@ -105,7 +107,9 @@ async function callGroq(prompt) {
         { role: 'user', content: `Theme: ${prompt}` },
       ],
       max_tokens: 500,
-      temperature: 0.9,
+      temperature: 0.95,
+      frequency_penalty: 0.7,
+      presence_penalty: 0.6,
     }),
   })
 
