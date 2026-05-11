@@ -458,23 +458,25 @@ function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onRenam
   const presetThemes = themes.filter((t) => t.kind === 'preset')
   const customThemes = themes.filter((t) => t.kind === 'custom')
 
-  // 顶部"天气+标题+副标题"跟随页面滚动滑出，
-  // 主题筛选行单独 sticky 吸顶（无磨砂背景），
-  // 因此外层只是普通容器，sticky 行在内部自管 top
+  // 天气+标题+副标题 跟随页面滚出（普通流）；
+  // 主题行单独 sticky 吸顶，两者必须是兄弟元素，
+  // 才能让 sticky 参考 main.page-collection 这个足够高的滚动容器
   return (
-    <div className="home-header-wrap">
-      <header className="home-header-top">
-        <div className="home-header-meta">
-          <span>{date.monthDay}</span>
-          <span>{date.weekday}</span>
-          <span className="home-weather">
-            <span className="home-weather-icon" aria-hidden="true">{weather.icon}</span>
-            {weather.desc}
-          </span>
-        </div>
-        <h1 className="home-title">{copy?.title ?? '我是生活印诗机'}</h1>
-        <p className="home-subtitle">{copy?.subtitle ?? '把日常字母印进诗里'}</p>
-      </header>
+    <>
+      <div className="home-header-wrap">
+        <header className="home-header-top">
+          <div className="home-header-meta">
+            <span>{date.monthDay}</span>
+            <span>{date.weekday}</span>
+            <span className="home-weather">
+              <span className="home-weather-icon" aria-hidden="true">{weather.icon}</span>
+              {weather.desc}
+            </span>
+          </div>
+          <h1 className="home-title">{copy?.title ?? '我是生活印诗机'}</h1>
+          <p className="home-subtitle">{copy?.subtitle ?? '把日常字母印进诗里'}</p>
+        </header>
+      </div>
 
       <div className="home-theme-row">
         {/* 吸顶时由 .home-theme-pill 自己呈现两个独立的毛玻璃气泡，并列展示 */}
@@ -563,7 +565,7 @@ function HomeHeader({ themes, activeThemeId, onPickTheme, onCreateTheme, onRenam
           </div>
         ) : null}
       </div>
-    </div>
+    </>
   )
 }
 

@@ -1950,9 +1950,9 @@ h1 {
 }
 
 /* ── 主页顶部区 ──
- * 容器自身不再 sticky，扩出父级左右 padding 让头部撑满屏幕宽。
- * 「天气+标题+副标题」跟随页面正常滚出；
- * 「主题筛选行」单独 sticky 吸顶（在下方 .home-theme-row 中实现），无磨砂背景。 */
+ * home-header-wrap（天气+标题+副标题）与 home-theme-row（主题行）是兄弟元素，
+ * 共同的父容器是 main.page-collection（整个页面高度）。
+ * 这样 home-theme-row 的 position:sticky 才能参考正确的滚动容器，真正吸顶。 */
 .home-header-wrap {
   /* 扩出父级 padding，让头部与页面等宽 */
   margin: 0 -16px;
