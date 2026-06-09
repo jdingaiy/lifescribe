@@ -335,6 +335,7 @@
     #FAF9F2 30%
   );
   animation: fade-in 0.5s cubic-bezier(.4,0,.2,1) both;
+  overscroll-behavior-y: contain; /* 阻止 iOS/Android 容器橡皮筋回弹导致整体页面漂移和露白 */
 }
 .print-preview-wrap::-webkit-scrollbar {
   display: none;                  /* Chrome / Safari */
@@ -554,6 +555,8 @@
 .print-input-bar > * {
   grid-area: 1 / 1;           /* 所有子元素占同一格 */
   align-self: end;            /* 贴底对齐 */
+  min-width: 0;               /* 防 grid item 以 min-content 撑破视口 */
+  max-width: 100%;
 }
 
 /* 胶囊输入框：磨砂玻璃质感 */
@@ -629,7 +632,6 @@
   justify-content: center;
   border-radius: 6px;
   -webkit-tap-highlight-color: transparent;
-  margin-right: auto;
 }
 
 .capsule-collapse-btn:hover {
@@ -639,7 +641,8 @@
 /* 输入框外壳：磨砂玻璃质感 */
 .print-input-wrap {
   border-radius: 24px;
-  overflow: hidden;
+  max-width: 100%;
+  box-sizing: border-box;
   border: 1px solid rgba(255, 255, 255, 0.6);
   border: 1px solid color(display-p3 1 1 1 / 0.6);
   background: rgba(255, 255, 255, 0.55);
@@ -689,6 +692,10 @@
   display: block;
   width: 100%;
   box-sizing: border-box;
+  max-height: 38vh;             /* 内容超长时内部滚动，不顶破屏幕 */
+  overflow-y: auto;
+  overflow-wrap: anywhere;      /* 超长无空格串也强制换行，不横向溢出 */
+  word-break: break-word;
 }
 
 .ai-prompt-input::placeholder {
@@ -705,6 +712,130 @@
   justify-content: flex-end;
   padding: 6px 12px 12px 16px;
   align-items: center;
+  gap: 8px;
+}
+
+/* 主题选择 pill 靠左，其余控件靠右 */
+.ai-prompt-actions .theme-dropdown-wrap {
+  margin-right: auto;
+}
+
+/* 主题选择 pill 按钮 */
+.theme-dropdown-wrap {
+  position: relative;
+  min-width: 0;
+}
+
+.theme-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 160px;
+  border: none;
+  background: rgba(0, 0, 0, 0.05);
+  border-radius: 16px;
+  padding: 6px 8px 6px 12px;
+  font-family: inherit;
+  font-size: 13px;
+  color: rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s;
+}
+
+.theme-pill-btn:hover {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.theme-pill-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* 主题下拉：fixed 浮层，复用主页 .home-theme-popover 样式，不被输入框裁剪 */
+.theme-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 199;
+}
+
+/* 覆盖 .home-theme-popover 的定位，在打印页直接以 absolute 浮在触发按钮上方，限制宽度与高度，并支持滚动 */
+.print-theme-popover {
+  position: absolute !important;
+  bottom: calc(100% + 8px) !important;
+  top: auto !important;
+  left: 0 !important;
+  min-width: 140px !important;
+  max-width: 180px !important;
+  max-height: 220px !important;
+  overflow-y: auto !important;
+  z-index: 200 !important;
+  overscroll-behavior: contain !important; /* 阻止滚动穿透与背景冲突 */
+}
+
+/* 仅在桌面端（有精确指针设备）定制滚动条，防止影响移动端原生滚动条的“弹性缩短”和“自动隐藏”特性 */
+@media (pointer: fine) {
+  .print-theme-popover::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  .print-theme-popover::-webkit-scrollbar-track {
+    background: transparent;
+    margin: 12px 0; /* 上下预留 12px，使滚动条只显示在直边部分，不超出圆角 */
+  }
+
+  .print-theme-popover::-webkit-scrollbar-thumb {
+    background: rgba(0, 0, 0, 0.15);
+    border-radius: 999px;
+  }
+}
+
+/* 展开输入时的点击遮罩：点空白处收起输入框 */
+.print-input-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 11;            /* 在预览之上、输入栏(12)之下 */
+}
+
+/* 长按预览：半透明暖色遮罩 + 居中正常字体诗句 */
+.poem-reveal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 250;
+  display: flex;
+  align-items: center;
+  padding: 40px 32px;
+  background: rgba(250, 249, 242, 0.82);
+  backdrop-filter: blur(8px) saturate(1.2);
+  -webkit-backdrop-filter: blur(8px) saturate(1.2);
+  animation: reveal-fade-in 0.18s ease-out;
+  -webkit-user-select: none;
+  user-select: none;
+  pointer-events: none;          /* 不拦截长按结束的 pointerup */
+}
+
+.poem-reveal-overlay.align-left { justify-content: flex-start; }
+.poem-reveal-overlay.align-right { justify-content: flex-end; }
+.poem-reveal-overlay.align-center { justify-content: center; }
+
+.poem-reveal-text {
+  white-space: pre-line;
+  line-height: 1.9;
+  font-size: 20px;
+  letter-spacing: 0.04em;
+  color: #2a241c;
+  text-align: inherit;
+}
+
+.poem-reveal-overlay.align-left .poem-reveal-text { text-align: left; }
+.poem-reveal-overlay.align-right .poem-reveal-text { text-align: right; }
+.poem-reveal-overlay.align-center .poem-reveal-text { text-align: center; }
+
+@keyframes reveal-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 
 /* 发送按钮：圆形，与外壳同心圆（外壳 24px = 按钮 18px + 间距 6px） */

@@ -6,6 +6,7 @@ body {
   margin: 0;
   font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   color: #111;
+  overscroll-behavior: none; /* 禁用系统级橡皮筋回弹，防止页面整体被下拉露出底层白区 */
   /* 动态暖色弥散渐变 + 圆形斑点阵列，作为全局最底层背景 */
   background:
     radial-gradient(circle, rgba(0, 0, 0, 0.05) 1.5px, transparent 1.5px),

@@ -14,17 +14,62 @@
 
 import { removeBackgroundWeb } from './removeBackgroundService.web'
 
-// 当前唯一实现：Web。未来要加原生实现时，在这里切换 / 探测即可，
-// 业务层（src/App.jsx）完全不需要改。
+// 当前本地实现：Web worker（仅作云端不可用时的回退）
 const impl = removeBackgroundWeb
 
 export const removeBackgroundService = {
   async run(blob, options = {}) {
+    if (options.signal?.aborted) throw makeAbortError()
+
+    // 1) 优先云端 remove.bg（一秒级、线上也可用）。成功结果已 crop，无需再 trim。
+    try {
+      const cloud = await runCloud(blob, options)
+      if (cloud) return cloud
+    } catch (err) {
+      if (isAbortError(err)) throw err // 用户主动取消，不回退
+      console.warn('[remove-bg] 云端失败，回退本地模型:', err?.message)
+    }
+
+    // 2) 回退本地 worker（无 key / 离线 / remove.bg 出错时）
     const raw = await impl(blob, options)
-    // 取消可能在 raw 拿到的瞬间发生，trim 之前再校验一次
     if (options.signal?.aborted) throw makeAbortError()
     return await autoCropTransparent(raw)
   },
+}
+
+// ── 云端抠图：缩图 → base64 → 服务端代理 remove.bg ──
+async function runCloud(blob, { signal } = {}) {
+  const imageBase64 = await blobToDownscaledDataURL(blob, 1024)
+  const resp = await fetch('/api/remove-bg', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ imageBase64 }),
+    signal,
+  })
+  if (!resp.ok) throw new Error(`remove-bg HTTP ${resp.status}`)
+  const out = await resp.blob()
+  if (!out || out.size === 0) throw new Error('empty cutout')
+  return out
+}
+
+// 上传前等比缩到最长边 maxEdge，并转 JPEG dataURL，减小上传体积、提速
+async function blobToDownscaledDataURL(blob, maxEdge) {
+  const url = URL.createObjectURL(blob)
+  try {
+    const img = await loadImage(url)
+    const w = img.naturalWidth || img.width
+    const h = img.naturalHeight || img.height
+    const ratio = Math.min(1, maxEdge / Math.max(w, h))
+    const cw = Math.max(1, Math.round(w * ratio))
+    const ch = Math.max(1, Math.round(h * ratio))
+    const canvas = document.createElement('canvas')
+    canvas.width = cw
+    canvas.height = ch
+    canvas.getContext('2d').drawImage(img, 0, 0, cw, ch)
+    return canvas.toDataURL('image/jpeg', 0.9)
+  } finally {
+    URL.revokeObjectURL(url)
+  }
 }
 
 // 是否为 abort 触发的错误（业务层可用它判断是否要展示错误信息）

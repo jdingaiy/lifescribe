@@ -1,14 +1,54 @@
 import express from 'express'
+import Anthropic from '@anthropic-ai/sdk'
 
 const app = express()
-app.use(express.json())
+app.use(express.json({ limit: '15mb' }))  // 抠图走 base64，默认 100kb 不够
 
-// ── Groq API 配置 ──
-const GROQ_API_URL =
-  process.env.GROQ_API_URL || 'https://api.groq.com/openai/v1/chat/completions'
-const GROQ_API_KEY =
-  process.env.GROQ_API_KEY || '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'
-const GROQ_MODEL = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile'
+// ── remove.bg 抠图代理 ──
+const REMOVE_BG_API_KEY = process.env.REMOVE_BG_API_KEY
+app.post('/api/remove-bg', async (req, res) => {
+  const { imageBase64 } = req.body || {}
+  if (!imageBase64) return res.status(400).json({ error: 'imageBase64 is required' })
+  if (!REMOVE_BG_API_KEY) return res.status(503).json({ error: 'REMOVE_BG_API_KEY not set' })
+
+  // 去掉可能的 data URL 前缀
+  const b64 = imageBase64.replace(/^data:image\/\w+;base64,/, '')
+  try {
+    const form = new FormData()
+    form.append('image_file_b64', b64)
+    form.append('size', 'preview')   // 免费档（≤0.25MP，字母小图足够）
+    form.append('type', 'auto')
+    form.append('crop', 'true')      // 自动裁到主体 → 去噪点/只留主体
+    form.append('format', 'png')
+
+    const r = await fetch('https://api.remove.bg/v1.0/removebg', {
+      method: 'POST',
+      headers: { 'X-Api-Key': REMOVE_BG_API_KEY },
+      body: form,
+    })
+
+    if (!r.ok) {
+      const errText = await r.text().catch(() => '')
+      console.error(`remove.bg error ${r.status}: ${errText}`)
+      return res.status(502).json({ error: `remove.bg ${r.status}` })
+    }
+
+    const buf = Buffer.from(await r.arrayBuffer())
+    res.set('Content-Type', 'image/png')
+    res.send(buf)
+  } catch (err) {
+    console.error('remove.bg proxy failed:', err.message)
+    res.status(502).json({ error: 'remove.bg request failed' })
+  }
+})
+
+// ── Anthropic / Gemini API 配置 ──
+// 通过环境变量读取（优先支持 Gemini 配置名，次优先支持 Anthropic 配置名）：
+const MODEL = process.env.GEMINI_MODEL || process.env.ANTHROPIC_MODEL || 'claude-opus-4-8'
+const client = new Anthropic({
+  apiKey: process.env.GEMINI_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || process.env.ANTHROPIC_API_KEY,
+  baseURL: process.env.GOOGLE_GEMINI_BASE_URL || process.env.ANTHROPIC_BASE_URL,
+})
 
 const SYSTEM_PROMPT = [
   'You are a creative English poet. Generate a titled poem of EXACTLY 14 body lines based on the user\'s theme.',
@@ -98,35 +138,22 @@ function generateFallbackPoem(prompt) {
   return [title, '', ...body].join('\n')
 }
 
-// ── 调用 Groq API（OpenAI 兼容格式） ──
-async function callGroq(prompt) {
-  const response = await fetch(GROQ_API_URL, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${GROQ_API_KEY}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: GROQ_MODEL,
-      messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'user', content: `Theme: ${prompt}` },
-      ],
-      max_tokens: 500,
-      temperature: 0.95,
-      frequency_penalty: 0.7,
-      presence_penalty: 0.6,
-    }),
+// ── 调用 Anthropic Messages API ──
+async function callClaude(prompt) {
+  // 注意：Opus 4.8 不接受 temperature / top_p / frequency_penalty 等采样参数，
+  // 用强约束的 system 提示来控制输出即可。诗很短，不需要 thinking。
+  const message = await client.messages.create({
+    model: MODEL,
+    max_tokens: 2048,
+    system: SYSTEM_PROMPT,
+    messages: [{ role: 'user', content: `Theme: ${prompt}` }],
   })
 
-  if (!response.ok) {
-    const errBody = await response.text().catch(() => '')
-    console.error(`Groq API error ${response.status}: ${errBody}`)
-    return null
-  }
-
-  const data = await response.json()
-  const text = data.choices?.[0]?.message?.content?.trim()
+  const text = message.content
+    .filter((block) => block.type === 'text')
+    .map((block) => block.text)
+    .join('\n')
+    .trim()
   return text || null
 }
 
@@ -137,8 +164,8 @@ app.post('/api/generate-poem', async (req, res) => {
   }
 
   try {
-    // 优先调用 Groq API
-    const aiPoem = await callGroq(prompt)
+    // 优先调用 Anthropic API
+    const aiPoem = await callClaude(prompt)
 
     if (aiPoem) {
       // 清理 AI 输出：只保留 A-Z、空格和换行，合并连续空行为单个空行
@@ -150,7 +177,7 @@ app.post('/api/generate-poem', async (req, res) => {
         .replace(/\n{3,}/g, '\n\n')  // 最多保留一个空行
         .trim()
       if (cleaned) {
-        return res.json({ poem: cleaned, source: 'groq' })
+        return res.json({ poem: cleaned, source: 'claude' })
       }
     }
 
@@ -168,5 +195,9 @@ app.post('/api/generate-poem', async (req, res) => {
 const PORT = process.env.PORT || 3001
 app.listen(PORT, () => {
   console.log(`✅ AI server running on http://localhost:${PORT}`)
-  console.log(`   Using Groq model: ${GROQ_MODEL}`)
+  console.log(`   Using Model: ${MODEL}`)
+  console.log(`   Base URL: ${process.env.GOOGLE_GEMINI_BASE_URL || process.env.ANTHROPIC_BASE_URL || '(default api.anthropic.com)'}`)
+  if (!process.env.GEMINI_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN && !process.env.ANTHROPIC_API_KEY) {
+    console.warn('   ⚠️  未检测到 API 密钥，AI 生成会失败并回退到内置模板')
+  }
 })

@@ -1607,6 +1607,7 @@ function CollectionPage({
               ) ? 'imgproc-img-wrap--glass' : ''}`}>
                 {bgRemoval.status === 'cropping' ? (
                   <ReactCrop
+                    key="crop-container"
                     crop={cropState}
                     onChange={(c) => setCropState(c)}
                     onComplete={(c) => setCompletedCrop(c)}
@@ -1621,6 +1622,7 @@ function CollectionPage({
                   </ReactCrop>
                 ) : bgRemoval.status === 'erasing' ? (
                   <canvas
+                    key="erase-canvas"
                     ref={eraseCanvasRef}
                     className="imgproc-img imgproc-erase-canvas"
                     onPointerDown={handleErasePointerDown}
@@ -1630,6 +1632,7 @@ function CollectionPage({
                   />
                 ) : bgRemoval.status === 'done' ? (
                   <img
+                    key="done-img"
                     ref={imageProcImgRef}
                     className="imgproc-img imgproc-img--transparent-bg"
                     src={bgRemoval.processedUrl}
@@ -1637,6 +1640,7 @@ function CollectionPage({
                   />
                 ) : (
                   <img
+                    key="preview-img"
                     ref={imageProcImgRef}
                     className={`imgproc-img${typeof bgRemoval.editIndex === 'number' ? ' imgproc-img--transparent-bg' : ''}`}
                     src={bgRemoval.dataUrl}
@@ -1645,9 +1649,9 @@ function CollectionPage({
                 )}
 
                 {bgRemoval.status === 'loading' ? (
-                  <div className="imgproc-loading-overlay">
+                  <div key="loading-overlay" className="imgproc-loading-overlay">
                     <p className="imgproc-loading-text">
-                      {elapsed < 15 ? `预计还需 ${Math.max(3, 18 - elapsed)} 秒` : '即将完成…'}
+                      <span>{elapsed < 3 ? `预计还需 ${Math.max(1, 3 - elapsed)} 秒` : '即将完成…'}</span>
                     </p>
                   </div>
                 ) : null}
@@ -1655,19 +1659,19 @@ function CollectionPage({
             </div>
 
             {bgRemoval.status === 'loading' ? (
-              <div className="imgproc-footer">
+              <div key="footer-loading" className="imgproc-footer">
                 <button type="button" className="imgproc-crop-action" onClick={handleCancelRemoveBg}>
                   取消去背景
                 </button>
               </div>
             ) : bgRemoval.status === 'preview' ? (
-              <div className="imgproc-footer">
+              <div key="footer-preview" className="imgproc-footer">
                 <button type="button" className="imgproc-save-btn" onClick={handleSaveAsIs}>
                   保存为我的 {bgRemoval.letter}
                 </button>
               </div>
             ) : bgRemoval.status === 'cropping' ? (
-              <div className="imgproc-crop-actions">
+              <div key="footer-cropping" className="imgproc-crop-actions">
                 <button type="button" className="imgproc-crop-action" onClick={handleCancelCrop}>
                   取消裁剪
                 </button>
@@ -1676,7 +1680,7 @@ function CollectionPage({
                 </button>
               </div>
             ) : bgRemoval.status === 'erasing' ? (
-              <div className="imgproc-crop-actions">
+              <div key="footer-erasing" className="imgproc-crop-actions">
                 <button
                   type="button"
                   className="imgproc-crop-action"
@@ -1693,13 +1697,13 @@ function CollectionPage({
                 </button>
               </div>
             ) : bgRemoval.status === 'done' ? (
-              <div className="imgproc-footer">
+              <div key="footer-done" className="imgproc-footer">
                 <button type="button" className="imgproc-save-btn" onClick={handleBgSave}>
                   保存为我的 {bgRemoval.letter}
                 </button>
               </div>
             ) : bgRemoval.status === 'error' ? (
-              <div className="imgproc-footer">
+              <div key="footer-error" className="imgproc-footer">
                 <p className="bg-removal-label">去背景失败</p>
                 {bgRemoval.errorMessage ? (
                   <p className="bg-removal-error-detail" title={bgRemoval.errorMessage}>
@@ -1711,6 +1715,7 @@ function CollectionPage({
                 </button>
               </div>
             ) : null}
+
           </div>
         </div>
       ) : null}
@@ -1761,7 +1766,7 @@ const RATIO_OPTIONS = [
   { key: '9/16', label: '9:16', icon: iconRatio916, w: 9,  h: 16, downloadW: 1080, downloadH: 1920 },
 ]
 
-function PrintPage({ assetsByLetter, onInputChange }) {
+function PrintPage({ assetsByLetter, themes = [], activeThemeId, setActiveThemeId }) {
   const [inputText, setInputText] = useState('')
   const [textAlign, setTextAlign] = useState('center')
   const [canvasRatio, setCanvasRatio] = useState('9/16')
@@ -1776,6 +1781,8 @@ function PrintPage({ assetsByLetter, onInputChange }) {
   const [shareBlob, setShareBlob] = useState(null)
   const [showRatioMenu, setShowRatioMenu] = useState(false)
   const [showAlignMenu, setShowAlignMenu] = useState(false)
+  const [showThemeMenu, setShowThemeMenu] = useState(false)
+  const [revealText, setRevealText] = useState(false)
   const [toolbarScrolled, setToolbarScrolled] = useState(false)
   const navigate = useNavigate()
   const wrapRef = useRef(null)    // print-preview-wrap
@@ -1783,8 +1790,13 @@ function PrintPage({ assetsByLetter, onInputChange }) {
   const contentRef = useRef(null)
   const promptInputRef = useRef(null) // 底部展开输入框 textarea
   const centeredInputRef = useRef(null) // 居中输入框 textarea（空状态）
+  const longPressTimer = useRef(null) // 长按显诗定时器
 
   const currentRatio = RATIO_OPTIONS.find((r) => r.key === canvasRatio) || RATIO_OPTIONS[0]
+  const currentTheme = themes.find((t) => t.id === activeThemeId) || themes[0]
+  const randomTheme = useMemo(() => themes.find((t) => t.kind === 'random'), [themes])
+  const presetThemes = useMemo(() => themes.filter((t) => t.kind === 'preset'), [themes])
+  const customThemes = useMemo(() => themes.filter((t) => t.kind === 'custom'), [themes])
 
   // Print 页挂载时把 body 背景换成暖色（防止键盘弹起时露出灰色），卸载时还原
   useEffect(() => {
@@ -1792,6 +1804,19 @@ function PrintPage({ assetsByLetter, onInputChange }) {
     document.body.style.backgroundColor = '#FAF9F2'
     return () => { document.body.style.backgroundColor = prev }
   }, [])
+
+  // 点击外部收起打印页的主题下拉菜单
+  useEffect(() => {
+    const handleGlobalClick = (e) => {
+      if (!e.target.closest('.print-theme-popover') && !e.target.closest('.theme-pill-btn')) {
+        setShowThemeMenu(false)
+      }
+    }
+    if (showThemeMenu) {
+      document.addEventListener('click', handleGlobalClick)
+    }
+    return () => document.removeEventListener('click', handleGlobalClick)
+  }, [showThemeMenu])
 
   const applyText = (rawText) => {
     const sanitized = rawText.replace(/[^a-zA-Z \n]/g, '')
@@ -1823,7 +1848,6 @@ function PrintPage({ assetsByLetter, onInputChange }) {
     })
 
     setInputText(sanitized)
-    onInputChange?.(sanitized)
   }
 
   const handleTextInput = (event) => {
@@ -1916,7 +1940,39 @@ function PrintPage({ assetsByLetter, onInputChange }) {
     return () => clearTimeout(timer)
   }, [animatingPoem, collageLines])
 
+  // 切换主题后用新主题的字母图把整首诗全部重抽（跳过首次挂载）
+  const themeMountRef = useRef(false)
+  useEffect(() => {
+    if (!themeMountRef.current) { themeMountRef.current = true; return }
+    if (!inputText) return
+    setFixedImages(() => {
+      const next = {}
+      inputText.split('\n').forEach((line, lineIndex) => {
+        line.split('').forEach((char, charIndex) => {
+          const upperChar = char.toUpperCase()
+          if (upperChar < 'A' || upperChar > 'Z') return
+          const key = `${lineIndex}-${charIndex}`
+          const pool = assetsByLetter[upperChar] || []
+          next[key] = pool.length ? pool[Math.floor(Math.random() * pool.length)] : ''
+        })
+      })
+      return next
+    })
+  }, [activeThemeId]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const hasInput = inputText.trim().length > 0
+
+  // 长按预览：显示正常字体诗句；松手恢复拼贴
+  const startReveal = () => {
+    if (!hasInput) return
+    clearTimeout(longPressTimer.current)
+    longPressTimer.current = setTimeout(() => setRevealText(true), 350)
+  }
+  const cancelReveal = () => {
+    clearTimeout(longPressTimer.current)
+    longPressTimer.current = null
+    setRevealText(false)
+  }
 
   // 首次进入 Print 页时如果无输入内容，自动聚焦居中输入框
   useEffect(() => {
@@ -1949,7 +2005,6 @@ function PrintPage({ assetsByLetter, onInputChange }) {
     setFixedImages({})
     setAiPrompt('')
     setScale(1)
-    onInputChange?.('')
   }
 
   // 生成分享图片并弹出分享页
@@ -2036,6 +2091,70 @@ function PrintPage({ assetsByLetter, onInputChange }) {
   const handleDownloadSequence = async () => {
     if (!hasInput) return
     await downloadPNGSequence(inputText, fixedImages, textAlign)
+  }
+
+  // 主题选择（输入模式 / 空状态共用）：下拉气泡复用主页样式，
+  // 用 fixed 定位浮在整页之上，避免被输入框 overflow:hidden 裁剪
+  const pickTheme = (id) => { setActiveThemeId?.(id); setShowThemeMenu(false) }
+  const renderThemePicker = () => {
+    return (
+      <div className="theme-dropdown-wrap">
+        <button
+          type="button"
+          className="theme-pill-btn"
+          onClick={() => { setShowThemeMenu((v) => !v) }}
+          aria-label="选择主题"
+        >
+          <span className="theme-pill-name">{currentTheme?.name || '主题'}</span>
+          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M2 4.5l4 4 4-4" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+        {showThemeMenu && (
+          <div className="home-theme-popover print-theme-popover" onClick={(e) => e.stopPropagation()}>
+            {randomTheme ? (
+              <button
+                type="button"
+                className={`home-theme-popover-item ${randomTheme.id === activeThemeId ? 'is-active' : ''}`}
+                onClick={() => pickTheme(randomTheme.id)}
+              >
+                {randomTheme.name}
+              </button>
+            ) : null}
+            {presetThemes.length > 0 ? (
+              <>
+                <div className="home-theme-popover-section-title">预设主题</div>
+                {presetThemes.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={`home-theme-popover-item ${t.id === activeThemeId ? 'is-active' : ''}`}
+                    onClick={() => pickTheme(t.id)}
+                  >
+                    {t.name}
+                  </button>
+                ))}
+              </>
+            ) : null}
+            {customThemes.length > 0 ? (
+              <>
+                <div className="home-theme-popover-section-title">我的主题</div>
+                {customThemes.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={`home-theme-popover-item ${t.id === activeThemeId ? 'is-active' : ''}`}
+                    onClick={() => pickTheme(t.id)}
+                  >
+                    {t.name}
+                  </button>
+                ))}
+              </>
+            ) : null}
+          </div>
+        )}
+      </div>
+    )
   }
 
   let flatTileIdx = 0
@@ -2152,7 +2271,16 @@ function PrintPage({ assetsByLetter, onInputChange }) {
       {hasInput ? (
         <>
           {/* 预览区 */}
-          <section className="print-preview-wrap" ref={wrapRef} aria-label="拼贴结果区域">
+          <section
+            className="print-preview-wrap"
+            ref={wrapRef}
+            aria-label="拼贴结果区域"
+            onPointerDown={startReveal}
+            onPointerUp={cancelReveal}
+            onPointerLeave={cancelReveal}
+            onPointerCancel={cancelReveal}
+            onContextMenu={(e) => { if (revealText) e.preventDefault() }}
+          >
             <div
               className="print-preview-card"
               ref={previewRef}
@@ -2215,9 +2343,18 @@ function PrintPage({ assetsByLetter, onInputChange }) {
                 ))}
               </div>
             </div>
+            {/* 长按显示正常字体诗句 */}
+            {revealText && (
+              <div className={`poem-reveal-overlay align-${textAlign}`}>
+                <div className="poem-reveal-text">{inputText}</div>
+              </div>
+            )}
           </section>
 
           {/* 底部胶囊/展开输入：两个元素始终存在，通过 CSS 过渡切换 */}
+          {capsuleExpanded && (
+            <div className="print-input-backdrop" onClick={() => setCapsuleExpanded(false)} />
+          )}
           <div className={`print-input-bar${capsuleExpanded ? ' is-expanded' : ''}`}>
             {/* 胶囊形式 */}
             <div className="print-input-capsule" onClick={() => setCapsuleExpanded(true)} role="button" tabIndex={0}>
@@ -2241,11 +2378,7 @@ function PrintPage({ assetsByLetter, onInputChange }) {
                 rows={3}
               />
               <div className="ai-prompt-actions">
-                <button type="button" className="capsule-collapse-btn" onClick={() => setCapsuleExpanded(false)} aria-label="收起">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="6 9 12 15 18 9" />
-                  </svg>
-                </button>
+                {renderThemePicker()}
                 <button
                   type="button"
                   className="ai-generate-btn"
@@ -2298,6 +2431,7 @@ function PrintPage({ assetsByLetter, onInputChange }) {
                 rows={2}
               />
               <div className="ai-prompt-actions">
+                {renderThemePicker()}
                 <button
                   type="button"
                   className="ai-generate-btn"
@@ -2545,7 +2679,14 @@ function App() {
           />
           <Route
             path="/print"
-            element={<PrintPage assetsByLetter={assetsByLetter} />}
+            element={
+              <PrintPage
+                assetsByLetter={assetsByLetter}
+                themes={themes}
+                activeThemeId={activeThemeId}
+                setActiveThemeId={setActiveThemeId}
+              />
+            }
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
